@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=1">
+  <link rel="stylesheet" href="assets/css/app.css?v=2">
   <title>Checklist CVS 3 para restaurantes | Gestão A&amp;B</title>
   <meta name="description" content="Temperatura, limpeza e recebimento registrados no celular, com nome, hora e foto. Feito para a Portaria CVS 3/2026 de São Paulo.">
 </head>
@@ -22,55 +22,68 @@
     <a class="btn claro" href="app.html">Entrar</a>
   </div></header>
   <main id="conteudo">
-    <section class="abre">
+    <section class="abre"><div class="largura">
       <div class="abre-txt">
-        <h1>A folha da geladeira agora fica no celular.</h1>
+        <h1>A folha da geladeira agora fica no celular</h1>
         <p>Cada temperatura, limpeza e recebimento fica registrado com nome, data, hora e foto. Quando a fiscalização pedir, você imprime.</p>
         <div class="acoes"><a class="btn pri" href="app.html?exemplo=1">Ver um restaurante de exemplo</a><a class="btn" href="app.html">Montar o meu checklist</a></div>
       </div>
-      <form class="folha demo" id="demo" autocomplete="off">
-        <div class="folha-topo"><h2>Experimente medir</h2>
+      <form class="porta" id="demo" autocomplete="off">
+        <div class="puxador" aria-hidden="true"></div>
+        <div class="mostrador">
           <div class="segmento" role="radiogroup" aria-label="Equipamento">
             <label><input type="radio" name="eq" value="0" checked><span>Geladeira</span></label><label><input type="radio" name="eq" value="1"><span>Pescados</span></label><label><input type="radio" name="eq" value="2"><span>Freezer</span></label>
-          </div></div>
-        <div class="demo-corpo"><div class="campo"><span class="rot" id="demo-lim"></span><div class="temp-in"><button type="button" class="sinal" id="demo-sinal" aria-label="Trocar o sinal: positivo ou negativo">+</button><input id="demo-t" aria-label="Temperatura em graus" inputmode="decimal" maxlength="5" placeholder="0,0"><b>°C</b></div></div><button class="btn pri">Registrar</button></div>
-        <p class="julga" id="demo-j" role="status"></p>
-        <table class="demo-tab"><thead><tr><th>Hora</th><th>Equipamento</th><th>Leitura</th></tr></thead><tbody id="demo-linhas"></tbody></table>
+          </div>
+          <div class="mostr-linha"><div class="temp-in"><button type="button" class="sinal" id="demo-sinal" aria-label="Trocar o sinal: positivo ou negativo">+</button><input id="demo-t" aria-label="Temperatura em graus" aria-describedby="demo-j" inputmode="decimal" maxlength="5" placeholder="0,0"><b>°C</b></div><button class="btn claro">Registrar</button></div>
+          <p class="julga" id="demo-j" role="status"></p>
+        </div>
+        <div class="papel-ima">
+          <i class="ima" aria-hidden="true"></i>
+          <h2>Folha de controle</h2>
+          <table class="demo-tab"><thead><tr><th>Hora</th><th>Equipamento</th><th>Leitura</th></tr></thead><tbody id="demo-linhas"></tbody></table>
+        </div>
       </form>
-    </section>
+    </div></section>
 
-    <section class="bloco">
+    <section class="bloco largura">
       <h2>O que a portaria pede e onde fica no app</h2>
-      <p class="sub">Portaria CVS 3/2026, texto republicado no Diário Oficial de SP em 28/09/2026.</p>
-      <div class="rolagem"><table class="norma-tab"><thead><tr><th>A portaria pede</th><th>No app</th><th>Artigo</th></tr></thead><tbody>
-        <tr><td>Temperatura dos equipamentos de conservação, no mínimo 2 vezes ao dia</td><td>Duas medições por equipamento, com o limite na tela e aviso se passar</td><td>48</td></tr>
-        <tr><td>Temperatura de quem chega: congelado, pescado, carne</td><td>Recebimento com temperatura, embalagem, aspecto e validade</td><td>30 e 174</td></tr>
-        <tr><td>Comida exposta medida no início e a cada 2 horas</td><td>Buffet ou vitrine, com o horário da próxima medição e a hora de descartar</td><td>60 e 73</td></tr>
-        <tr><td>Limpeza periódica de coifa, caixa de gordura e equipamentos</td><td>Tarefa com dia, responsável e foto obrigatória. A frequência é a do seu POP</td><td>115, 127, 164 e 175</td></tr>
-        <tr><td>Caixa d’água lavada em até 6 meses</td><td>Tarefa a cada 180 dias e controle do certificado</td><td>122</td></tr>
-        <tr><td>Exame anual e curso de 8 horas para quem manipula alimento</td><td>Ficha de cada funcionário, com aviso 30 dias antes de o exame vencer</td><td>9 e 22</td></tr>
-        <tr><td>Registros guardados por no mínimo 180 dias</td><td>Relatório de qualquer período e cópia de segurança para baixar</td><td>181</td></tr>
-      </tbody></table></div>
+      <p class="sub">Portaria CVS 3/2026, texto republicado no Diário Oficial de SP em 28/09/2026</p>
+      <table class="norma-tab"><thead><tr><th>A portaria pede</th><th>No app</th><th>Artigo</th></tr></thead><tbody>
+        <tr><td>Temperatura dos equipamentos de conservação, no mínimo 2 vezes ao dia</td><td>Duas medições por equipamento, com o limite na tela e aviso se passar</td><td><span class="so-cel">Artigo </span>48</td></tr>
+        <tr><td>Temperatura de quem chega: congelado, pescado, carne</td><td>Recebimento com temperatura, embalagem, aspecto e validade</td><td><span class="so-cel">Artigo </span>30 e 174</td></tr>
+        <tr><td>Comida exposta medida no início e a cada 2 horas</td><td>Buffet ou vitrine, com o horário da próxima medição e a hora de descartar</td><td><span class="so-cel">Artigo </span>60 e 73</td></tr>
+        <tr><td>Limpeza periódica de coifa, caixa de gordura e equipamentos</td><td>Tarefa com dia, responsável e foto obrigatória. A frequência é a do seu POP</td><td><span class="so-cel">Artigo </span>115, 127, 164 e 175</td></tr>
+        <tr><td>Caixa d’água lavada em até 6 meses</td><td>Tarefa a cada 180 dias e controle do certificado</td><td><span class="so-cel">Artigo </span>122</td></tr>
+        <tr><td>Exame anual e curso de 8 horas para quem manipula alimento</td><td>Ficha de cada funcionário, com aviso 30 dias antes de o exame vencer</td><td><span class="so-cel">Artigo </span>9 e 22</td></tr>
+        <tr><td>Registros guardados por no mínimo 180 dias</td><td>Relatório de qualquer período e cópia de segurança para baixar</td><td><span class="so-cel">Artigo </span>181</td></tr>
+      </tbody></table>
     </section>
 
-    <section class="bloco">
+    <section class="bloco largura">
       <h2>Como a cozinha usa</h2>
       <ol class="passos">
-        <li><strong>O gestor diz o que tem na cozinha.</strong> Geladeiras, freezers, coifa, fritadeira. As tarefas saem prontas e podem ser mudadas.</li>
-        <li><strong>Cada funcionário entra com o seu PIN.</strong> Vê só as tarefas da função dele, mede, tira a foto e registra.</li>
-        <li><strong>O que sai do padrão vira correção.</strong> O app pede o que foi feito na hora, e o gestor confirma quando resolver.</li>
-        <li><strong>No fim do mês, um relatório.</strong> Em PDF ou planilha, com quem fez, quando e o que ficou sem registro.</li>
+        <li><strong>O gestor diz o que tem na cozinha</strong><span>Geladeiras, freezers, coifa, fritadeira. As tarefas saem prontas e podem ser mudadas.</span></li>
+        <li><strong>Cada funcionário entra com o seu PIN</strong><span>Vê só as tarefas da função dele, mede, tira a foto e registra.</span></li>
+        <li><strong>O que sai do padrão vira correção</strong><span>O app pede o que foi feito na hora, e o gestor confirma quando resolver.</span></li>
+        <li><strong>No fim do mês, sai o relatório</strong><span>Em PDF ou planilha, com quem fez, quando e o que ficou sem registro.</span></li>
       </ol>
     </section>
 
-    <section class="bloco duas">
-      <div class="cartao"><h2>Vale para a fiscalização?</h2><p>A portaria define registro como anotação “por meio físico ou eletrônico”, com data e identificação de quem preencheu (art. 7º, XXXIX). É isso que o app guarda. Ele não substitui o Manual de Boas Práticas, os POPs nem o responsável técnico.</p></div>
-      <div class="cartao"><h2>A partir de quando?</h2><p>A republicação de setembro marcava 4 de outubro de 2026. Entidades do setor informam que a Portaria CVS 9/2026 adiou para 1º de fevereiro de 2027. Confirme no Diário Oficial antes de se programar.</p></div>
-      <div class="cartao"><h2>Onde ficam os dados?</h2><p>Nesta versão, só no aparelho em que você usa. O ideal é um tablet ou celular fixo na cozinha, com toda a equipe registrando nele. Baixe a cópia de segurança toda semana.</p></div>
-      <div class="cartao"><h2>Quem faz</h2><p>Gestão A&amp;B, consultoria em alimentos e bebidas. Dúvidas ou sugestões?</p><a class="btn" href="https://wa.me/5516991212551?text=Ol%C3%A1!%20Vi%20o%20Checklist%20CVS%203%20e%20quero%20saber%20mais." target="_blank" rel="noopener">Falar no WhatsApp</a></div>
+    <section class="bloco largura">
+      <h2>Antes de começar</h2>
+      <dl class="duvidas">
+        <div><dt>Vale para a fiscalização?</dt><dd>A portaria define registro como anotação “por meio físico ou eletrônico”, com data e identificação de quem preencheu (art. 7º, XXXIX). É isso que o app guarda. Ele não substitui o Manual de Boas Práticas, os POPs nem o responsável técnico.</dd></div>
+        <div><dt>A partir de quando?</dt><dd>A republicação de setembro marcava 4 de outubro de 2026. Entidades do setor informam que a Portaria CVS 9/2026 adiou para 1º de fevereiro de 2027. Confirme no Diário Oficial antes de se programar.</dd></div>
+        <div><dt>Onde ficam os dados?</dt><dd>Nesta versão, só no aparelho em que você usa. O ideal é um tablet ou celular fixo na cozinha, com toda a equipe registrando nele. Baixe a cópia de segurança toda semana.</dd></div>
+      </dl>
     </section>
   </main>
-  <script src="assets/js/regras.js?v=1"></script>
-  <script src="assets/js/site.js?v=1"></script>
+  <footer class="fecho"><div class="largura">
+    <img src="assets/img/logo-160.png" alt="" width="64" height="64">
+    <p><strong>Gestão A&amp;B</strong>Consultoria em alimentos e bebidas</p>
+    <a class="btn claro" href="https://wa.me/5516991212551?text=Ol%C3%A1!%20Vi%20o%20Checklist%20CVS%203%20e%20quero%20saber%20mais." target="_blank" rel="noopener">Falar no WhatsApp</a>
+  </div></footer>
+  <script src="assets/js/regras.js?v=2"></script>
+  <script src="assets/js/site.js?v=2"></script>
 </body>
 </html>
