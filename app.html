@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03264C">
+  <link rel="icon" href="assets/img/logo-64.png">
+  <link rel="apple-touch-icon" href="assets/img/logo-160.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/app.css?v=1">
+  <title>Checklist CVS 3 | Gestão A&amp;B</title>
+</head>
+<body class="app">
+  <a class="pular" href="#tela">Pular para o conteúdo</a>
+  <header class="topo"><div class="topo-l">
+    <a class="marca" href="index.html"><img src="assets/img/logo-160.png" alt="" width="36" height="36"><span><strong>Checklist CVS 3</strong><small>Gestão A&amp;B</small></span></a>
+    <nav id="abas" aria-label="Seções" hidden></nav>
+    <div id="quem"></div>
+  </div></header>
+  <p id="faixa-exemplo" class="faixa" hidden>Restaurante de exemplo. O que você registrar aqui some amanhã. <a href="app.html">Montar o meu</a></p>
+  <main id="tela" tabindex="-1"></main>
+  <dialog id="janela" aria-labelledby="jan-t"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="impressao" class="papel" aria-hidden="true"></div>
+  <script src="assets/js/regras.js?v=1"></script>
+  <script src="assets/js/modelo.js?v=1"></script>
+  <script src="assets/js/banco.js?v=1"></script>
+  <script src="assets/js/icones.js?v=1"></script>
+  <script src="assets/js/exemplo.js?v=1"></script>
+  <script src="assets/js/app.js?v=1"></script>
+</body>
+</html>

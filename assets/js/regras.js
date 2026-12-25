@@ -1,0 +1,113 @@
+/* Regras puras (sem tela): dias, prazos, limites da Portaria CVS 3/2026. Testado em ferramentas/teste.js */
+(function (raiz) {
+  'use strict';
+  const VIRADA = 4; // o "dia" da cozinha vira às 4h: fechamento feito 0h40 ainda é do dia anterior
+  const p2 = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const deIso = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+  const somar = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return iso(d); };
+  const diaDe = d => { const x = new Date(d); x.setHours(x.getHours() - VIRADA); return iso(x); };
+  const entre = (a, b) => Math.round((deIso(b) - deIso(a)) / 864e5);
+  const hora = d => { const x = new Date(d); return p2(x.getHours()) + ':' + p2(x.getMinutes()); };
+  const br = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+  function prazo(dia, slot) {
+    const d = deIso(dia);
+    if (!/^\d\d:\d\d$/.test(slot || '')) { d.setDate(d.getDate() + 1); d.setHours(VIRADA); return d; }
+    const [h, m] = slot.split(':').map(Number);
+    if (h < VIRADA) d.setDate(d.getDate() + 1);
+    d.setHours(h, m); return d;
+  }
+  const ordemSlot = s => { const [h, m] = (s || '99:00').split(':').map(Number); return (h < VIRADA ? h + 24 : h) * 60 + (m || 0); };
+
+  /* ---------- temperatura ---------- */
+  const temLim = v => typeof v === 'number' && isFinite(v);
+  const dentro = (v, min, max) => !(temLim(min) && v < min) && !(temLim(max) && v > max);
+  const num = v => String(v).replace('.', ',').replace('-', '−');
+  const graus = v => num(v) + ' °C';
+  function faixa(min, max) {
+    if (temLim(min) && temLim(max)) return 'de ' + num(min) + ' a ' + graus(max);
+    if (temLim(max)) return 'até ' + graus(max);
+    if (temLim(min)) return 'mínimo ' + graus(min);
+    return 'conforme o rótulo do fabricante';
+  }
+  function lerNumero(s) {
+    const t = String(s == null ? '' : s).trim().replace('−', '-').replace(',', '.');
+    if (!/^-?\d{1,3}(\.\d{1,2})?$/.test(t)) return null;
+    const n = Number(t); return n >= -60 && n <= 300 ? n : null;
+  }
+
+  /* Art. 30. Abaixo do mínimo de um refrigerado não é tratado como falha: o que reprova é passar do máximo. */
+  const RECEBIMENTO = {
+    congelado: { nome: 'Congelado', max: -12, txt: '−12 °C ou menos' },
+    pescado: { nome: 'Pescado refrigerado', max: 3, txt: 'de 2 a 3 °C' },
+    cru: { nome: 'Preparação com pescado ou carne crua', max: 5, txt: 'de 0 a 5 °C' },
+    carne: { nome: 'Carnes e derivados', max: 7, txt: 'de 4 a 7 °C' },
+    demais: { nome: 'Outros refrigerados', max: 10, txt: 'de 4 a 10 °C' },
+    quente: { nome: 'Aquecido', min: 60.01, txt: 'acima de 60 °C' },
+    seco: { nome: 'Seco (sem temperatura)', semTemp: true, txt: 'não mede temperatura' }
+  };
+
+  /* Art. 60: horas máximas somando espera, transporte e distribuição. 0 = fora de qualquer faixa. */
+  const EXPOSICAO = { quente: 'Quente', frio: 'Frio', cru: 'Com pescado ou carne crua' };
+  function horasMax(tipo, t) {
+    if (tipo === 'quente') return t >= 60 ? 6 : 1;
+    if (tipo === 'frio') return t <= 10 ? 4 : t <= 21 ? 2 : 0;
+    return t <= 5 ? 2 : 0;
+  }
+  /* Leitura conservadora: o prazo conta sempre do início, pela pior faixa já medida. */
+  function situacaoSessao(s, agora) {
+    const ini = new Date(s.leituras[0].em).getTime();
+    const h = Math.min(...s.leituras.map(l => horasMax(s.faixa, l.temp)));
+    const ult = new Date(s.leituras[s.leituras.length - 1].em).getTime();
+    const limite = ini + h * 36e5;
+    return { horas: h, limite: new Date(limite), proxima: new Date(ult + 2 * 36e5), descartar: h === 0 || agora.getTime() > limite, atrasada: agora.getTime() > ult + 2 * 36e5 };
+  }
+
+  /* ---------- tarefas ---------- */
+  /* t: {id, desde, ate?, dias:[0-6], horarios:['10:00'], cada:null|N, inicio, versoes:[{ate,dias,horarios,cada}]} */
+  function regraEm(t, dia) {
+    const v = (t.versoes || []).filter(x => x.ate >= dia).sort((a, b) => a.ate < b.ate ? -1 : 1)[0];
+    return v || t;
+  }
+  const vale = r => !r.anulado;
+  function vence(t, regs) { // próxima data das tarefas "a cada N dias"
+    // se o gestor acertou a data à mão (inicioFixo), só conta o que foi feito depois disso
+    const u = regs.filter(r => vale(r) && r.feito && (!t.inicioFixo || r.em > t.inicioFixo)).map(r => r.dia).sort().pop();
+    return u ? somar(u, t.cada) : (t.inicio || t.desde);
+  }
+  function estadoReg(r) { return !r.feito ? 'naofeito' : r.ok ? 'feito' : 'fora'; }
+  function ocorrencias(tarefas, porTarefa, dia, agora) {
+    const hoje = diaDe(agora), out = [];
+    tarefas.forEach(t => {
+      const regs = (porTarefa[t.id] || []).filter(vale), doDia = regs.filter(r => r.dia === dia);
+      const usados = new Set();
+      const poe = (slot, reg, pz, atrasoDias) => {
+        if (reg) usados.add(reg.id);
+        const estado = reg ? estadoReg(reg) : agora > pz ? (dia < hoje ? 'semregistro' : 'atrasado') : 'pendente';
+        out.push({ t, slot, reg: reg || null, prazo: pz, estado, atrasoDias: atrasoDias || 0 });
+      };
+      const ativa = t.desde <= dia && !(t.ate && t.ate < dia);
+      if (ativa) {
+        const r = regraEm(t, dia);
+        if (r.cada) {
+          if (!doDia.length && dia === hoje) { const v = vence(t, regs); if (v <= dia) poe('', null, prazo(v, ''), entre(v, dia)); }
+        } else if ((r.dias || []).includes(deIso(dia).getDay())) {
+          (r.horarios || []).forEach(h => {
+            const pz = prazo(dia, h);
+            if (!doDia.some(x => x.slot === h) && t.criadaEm && new Date(t.criadaEm) > pz) return; // criada depois do horário
+            poe(h, doDia.find(x => x.slot === h), pz);
+          });
+        }
+      }
+      doDia.forEach(x => { if (!usados.has(x.id)) poe(x.slot, x, prazo(dia, x.slot)); });
+    });
+    return out.sort((a, b) => ordemSlot(a.slot) - ordemSlot(b.slot) || (a.t.nome < b.t.nome ? -1 : 1));
+  }
+  function resumo(ocs) {
+    const c = e => ocs.filter(o => o.estado === e).length;
+    const r = { total: ocs.length, feito: c('feito'), fora: c('fora'), naofeito: c('naofeito'), atrasado: c('atrasado'), pendente: c('pendente'), semregistro: c('semregistro') };
+    r.registrados = r.feito + r.fora; return r;
+  }
+  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, lerNumero, RECEBIMENTO, EXPOSICAO, horasMax, situacaoSessao, regraEm, vence, ocorrencias, resumo };
+  if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
+})(this);
