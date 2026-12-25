@@ -44,7 +44,16 @@
     if (!dlg.open) dlg.showModal();
     dlg.scrollTop = 0;
   }
+  /* fazer em sequência: registrou uma, já abre a próxima */
+  let fila = null, recem = null;
+  function seguirFila() {
+    if (!fila) return; const n = fila.l[fila.i];
+    if (!n) { const q = fila.l.length; fila = null; return toast(q + ' tarefas registradas em sequência.'); }
+    A.fazer({ dataset: n }); const h = $('#jan-t'); h.insertAdjacentHTML('beforeend', ' <small>' + (fila.i + 1) + ' de ' + fila.l.length + '</small>');
+    const c = $('[name=temp]', dlg); if (c) c.focus();
+  }
   const fechar = () => { fotoAtual = null; if (dlg.open) dlg.close(); };
+  dlg.addEventListener('cancel', () => { fila = null; });
   dlg.addEventListener('close', () => { fotoAtual = null; });
 
   /* ---------- foto: reduz, carimba data, hora e nome ---------- */
@@ -99,7 +108,7 @@
     const valor = r && r.valor != null ? '<b class="valor' + (r.ok ? '' : ' fora') + '">' + R.graus(r.valor) + '</b>' : '';
     const pode = !r && dia === hoje();
     const tag = r || pode ? 'button' : 'div';
-    return '<li><' + tag + ' class="item ' + o.estado + '"' + (r ? ' data-a="ver" data-id="' + esc(r.id) + '"' : pode ? ' data-a="fazer" data-id="' + esc(t.id) + '" data-slot="' + esc(o.slot) + '"' : '') + '>' + (r ? '<span class="marca-it">' + ic(o.estado === 'feito' ? 'check' : 'x') + '</span>' : '<span class="hora"><span class="sr">até </span>' + (o.slot || (o.atrasoDias ? R.br(R.somar(dia, -o.atrasoDias)).slice(0, 5) : 'hoje')) + '</span>') + '<span class="it-txt"><strong>' + esc(r ? r.nome : t.nome) + '</strong><small>' + det + '</small></span>' + (t.tipo === 'temp' && !r ? '<span class="lim">' + (t.min == null && t.max == null ? '' : R.faixa(t.min, t.max)) + '</span>' : '') + valor + (['fora', 'naofeito'].includes(o.estado) ? selo(o.estado) : '') + '</' + tag + '></li>';
+    return '<li><' + tag + ' class="item ' + o.estado + (r && r.id === recem ? ' recem' : '') + '"' + (r ? ' data-a="ver" data-id="' + esc(r.id) + '"' : pode ? ' data-a="fazer" data-id="' + esc(t.id) + '" data-slot="' + esc(o.slot) + '"' : '') + '>' + (r ? '<span class="marca-it">' + ic(o.estado === 'feito' ? 'check' : 'x') + '</span>' : '<span class="hora"><span class="sr">até </span>' + (o.slot || (o.atrasoDias ? R.br(R.somar(dia, -o.atrasoDias)).slice(0, 5) : 'hoje')) + '</span>') + '<span class="it-txt"><strong>' + esc(r ? r.nome : t.nome) + '</strong><small>' + det + '</small></span>' + (t.tipo === 'temp' && !r ? '<span class="lim">' + (t.min == null && t.max == null ? '' : R.faixa(t.min, t.max)) + '</span>' : '') + valor + (['fora', 'naofeito'].includes(o.estado) ? selo(o.estado) : '') + '</' + tag + '></li>';
   }
 
   /* ---------- telas ---------- */
@@ -113,12 +122,27 @@
     const ss = ehHoje ? sessoes() : [];
     return '<div class="cab"><div><h1>' + nomeDia(dia) + '</h1><p class="sub">' + R.br(dia) + '. ' + (s.total ? s.registrados + ' de ' + s.total + ' registrados' : 'Nenhuma tarefa neste dia') + '</p></div>' +
       (gestor() ? '<div class="dia-nav"><button class="btn-icone borda" data-a="dia" data-n="-1" aria-label="Dia anterior">' + ic('esq') + '</button><button class="btn-icone borda" data-a="dia" data-n="1" aria-label="Próximo dia"' + (ehHoje ? ' disabled' : '') + '>' + ic('dir') + '</button></div>' : '') + '</div>' +
-      (s.total ? '<div class="barra" role="img" aria-label="' + s.registrados + ' de ' + s.total + ' registrados">' + tudo.map(o => '<i class="' + o.estado + '"></i>').join('') + '</div>' : '') +
+      (s.total ? '<div class="barra" role="img" aria-label="' + s.registrados + ' de ' + s.total + ' registrados">' + tudo.map((o, k) => '<i class="' + o.estado + (o.reg && o.reg.id === recem ? ' recem' : '') + '" style="--k:' + k + '"></i>').join('') + '</div>' : '') + (ehHoje ? cartaoAgora(tudo) : '') +
       (ss.length ? '<section class="grupo"><h2>Medindo agora</h2><ul class="lista">' + ss.map(linhaSessao).join('') + '</ul></section>' : '') +
       (areas.length > 1 ? '<div class="filtros" role="group" aria-label="Área">' + ['todas'].concat(areas).map(a => '<button data-a="area" data-v="' + esc(a) + '" aria-pressed="' + (a === area) + '">' + (a === 'todas' ? 'Todas' : esc(a)) + '</button>').join('') + '</div>' : '') +
       grupos.map(g => { const x = l.filter(o => g[1].includes(o.estado)); return x.length ? '<section class="grupo"><h2>' + g[0] + ' <span>' + x.length + '</span></h2><ul class="lista">' + x.map(linha).join('') + '</ul></section>' : ''; }).join('') +
-      (!s.total ? '<p class="vazio">' + (gestor() ? 'Cadastre as tarefas em Mais, Tarefas.' : 'Não há tarefa para a sua função neste dia.') + '</p>' : '');
+      (!s.total ? '<p class="vazio">' + (gestor() ? 'Cadastre as tarefas em Mais, Tarefas.' : 'Não há tarefa para a sua função neste dia.') + '</p>' : '') + '<p class="ver-tut"><button class="btn liso" data-a="tutorial">Ver o tutorial</button></p>';
   };
+  /* o que fazer agora: atrasadas primeiro, depois o próximo horário */
+  function deAgora(tudo) {
+    const atr = tudo.filter(o => o.estado === 'atrasado'), pend = tudo.filter(o => o.estado === 'pendente');
+    const px = pend.filter(o => o.prazo.getTime() === Math.min(...pend.map(x => x.prazo.getTime())));
+    return { atr, px, l: atr.length ? atr : px };
+  }
+  const falta = ms => { const m = Math.max(1, Math.round(ms / 6e4)), h = Math.floor(m / 60); return h ? h + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '') : m + ' min'; };
+  const tarefasN = n => n + (n === 1 ? ' tarefa' : ' tarefas');
+  function cartaoAgora(tudo) {
+    if (!tudo.length) return '';
+    const { atr, px, l } = deAgora(tudo), ruins = tudo.filter(o => ['fora', 'naofeito'].includes(o.estado)).length;
+    if (!l.length) return '<section class="agora fim"><span class="carimbo">' + ic('check') + '</span><div><h2>Tudo registrado por hoje</h2><p>' + (ruins ? ruins + (ruins === 1 ? ' item ficou' : ' itens ficaram') + ' fora do padrão.' : 'Nada fora do padrão.') + '</p></div></section>';
+    const o = l[0], h = atr.length ? atr.length : o.slot || 'hoje';
+    return '<section class="agora' + (atr.length ? ' atraso' : '') + '"><b class="agora-n">' + h + '</b><div><h2>' + (atr.length ? (atr.length === 1 ? 'Tarefa atrasada' : 'Tarefas atrasadas') : tarefasN(l.length) + (o.slot ? ' até ' + o.slot : ' para hoje')) + '</h2><p>' + (atr.length ? (px.length ? 'Depois, ' + tarefasN(px.length) + (px[0].slot ? ' até ' + px[0].slot : ' para hoje') : 'É só o que falta hoje') : 'Faltam ' + falta(o.prazo - agora())) + '</p></div><button class="btn claro" data-a="rodada">' + (l.length > 1 ? 'Fazer em sequência' : 'Fazer agora') + '</button></section>';
+  }
   function linhaSessao(s) {
     const st = R.situacaoSessao(s, agora()), transp = s.modo === 'transporte', u = s.leituras[s.leituras.length - 1];
     const det = st.descartar ? 'Passou do limite do art. 60: descartar' : 'Usar até ' + R.hora(st.limite) + (transp ? '. Medir de novo na chegada' : st.proxima < st.limite ? '. Próxima medição até ' + R.hora(st.proxima) : '');
@@ -154,7 +178,7 @@
       (docs.length ? '<section class="cartao"><h2>Documentos que pedem atenção <span>' + docs.length + '</span></h2><ul class="simples">' + docs.slice(0, 8).map(d => '<li><strong>' + esc(d[0]) + '</strong><small>' + esc(d[1]) + '</small></li>').join('') + '</ul>' + (docs.length > 8 ? '<p class="muted">E mais ' + (docs.length - 8) + '.</p>' : '') + '<a class="btn" href="#documentos">Abrir documentos</a></section>' : '');
   };
 
-  T.mais = () => '<div class="cab"><h1>Mais</h1></div><div class="lancar-grade">' + [['#tarefas', 'hoje', 'Tarefas', 'Equipamentos, limpezas, horários e quem faz'], ['#equipe', 'gente', 'Equipe', 'Funcionários, funções, PIN, exames e cursos'], ['#documentos', 'folha', 'Documentos', 'Manual, POPs, laudos e certificados'], ['#ajustes', 'ajustes', 'Ajustes e cópia de segurança', 'Dados da casa, baixar e restaurar cópia']].map(x => '<a class="lancar" href="' + x[0] + '">' + ic(x[1]) + '<span><strong>' + x[2] + '</strong><small>' + x[3] + '</small></span></a>').join('') + '</div>';
+  T.mais = () => '<div class="cab"><h1>Mais</h1></div><div class="lancar-grade">' + [['#tarefas', 'hoje', 'Tarefas', 'Equipamentos, limpezas, horários e quem faz'], ['#equipe', 'gente', 'Equipe', 'Funcionários, funções, PIN, exames e cursos'], ['#documentos', 'folha', 'Documentos', 'Manual, POPs, laudos e certificados'], ['#ajustes', 'ajustes', 'Ajustes e cópia de segurança', 'Dados da casa, baixar e restaurar cópia'], ['#tutorial', 'foguete', 'Tutorial', 'Rever o passo a passo do app']].map(x => '<a class="lancar" href="' + x[0] + '">' + ic(x[1]) + '<span><strong>' + x[2] + '</strong><small>' + x[3] + '</small></span></a>').join('') + '</div>';
 
   const quando = t => t.cada ? 'a cada ' + t.cada + ' dias' : (t.dias.length === 7 ? 'todo dia' : t.dias.map(d => DIAS[d]).join(', ')) + ', até ' + t.horarios.join(' e ');
   T.tarefas = () => { const at = C.tarefas.filter(t => !t.ate); return voltar + '<div class="cab"><div><h1>Tarefas</h1><p class="sub">' + at.length + ' ativas</p></div><button class="btn pri" data-a="ed-tarefa">' + ic('mais') + 'Nova tarefa</button></div>' + [...new Set(MODELO.AREAS.concat(at.map(t => t.area)))].map(a => { const l = at.filter(t => t.area === a); return l.length ? '<section class="grupo"><h2>' + esc(a) + ' <span>' + l.length + '</span></h2><ul class="lista">' + l.map(t => '<li><button class="item pendente" data-a="ed-tarefa" data-id="' + esc(t.id) + '"><span class="it-txt"><strong>' + esc(t.nome) + '</strong><small>' + quando(t) + '. ' + (t.soGestor ? 'Gestor' : esc(t.funcao || 'Qualquer pessoa')) + (t.cada ? '. Próxima: ' + R.br(R.vence(t, porTarefa()[t.id] || [])) : '') + '</small></span>' + (t.tipo === 'temp' ? '<span class="lim sempre">' + (t.min == null && t.max == null ? 'sem limite' : R.faixa(t.min, t.max)) + '</span>' : t.foto ? '<span class="lim sempre">' + ic('camera') + 'com foto</span>' : '') + '</button></li>').join('') + '</ul></section>' : ''; }).join(''); };
@@ -225,12 +249,14 @@
 
   /* ---------- desenhar ---------- */
   const SO_GESTOR = ['painel', 'relatorio', 'mais', 'tarefas', 'equipe', 'documentos', 'ajustes'];
+  let telaAntes = '';
   function render() {
     const el = $('#tela'), nav = $('#abas');
     $('#faixa-exemplo').hidden = !EXEMPLO;
     $('#quem').innerHTML = eu ? '<button data-a="sair"><span>' + esc(eu.nome.split(' ')[0]) + '</span>' + ic('sair') + 'Sair</button>' : '';
-    if (!C) { nav.hidden = true; el.innerHTML = telaInicio(); return; }
-    if (!eu) { nav.hidden = true; el.innerHTML = telaEntrar(); return; }
+    const entra = n => { el.classList.toggle('entra', telaAntes !== n); telaAntes = n; };
+    if (!C) { nav.hidden = true; entra('#inicio'); el.innerHTML = telaInicio(); return; }
+    if (!eu) { nav.hidden = true; entra('#entrar'); el.innerHTML = telaEntrar(); return; }
     let t = location.hash.slice(1) || 'hoje'; if (!T[t] || (SO_GESTOR.includes(t) && !gestor())) t = 'hoje';
     if (t !== 'hoje') dia = hoje();
     const abas = [['hoje', 'hoje', 'Hoje'], ['lancar', 'mais', 'Lançar']].concat(gestor() ? [['painel', 'painel', 'Painel'], ['relatorio', 'folha', 'Relatórios'], ['mais', 'menu', 'Mais']] : []);
@@ -238,9 +264,11 @@
     nav.hidden = false; nav.innerHTML = abas.map(a => '<a href="#' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + ic(a[1]) + a[2] + '</a>').join('');
     const lembrar = gestor() && !EXEMPLO && REGS.length > 20 && (!C.ultimaCopia || R.entre(C.ultimaCopia, hoje()) >= 7);
     el.innerHTML = (lembrar && t !== 'ajustes' ? '<p class="faixa">Faz mais de 7 dias sem cópia de segurança. <a href="#ajustes">Baixar agora</a></p>' : '') + T[t]();
-    porFotos(el);
+    entra(t); porFotos(el);
   }
-  window.addEventListener('hashchange', () => { fechar(); render(); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#tutorial') { history.replaceState(null, '', '#mais'); return tutorial(); }
+    fila = null; fechar(); render(); scrollTo(0, 0); });
 
   /* ---------- ver um registro ---------- */
   function ver(id) {
@@ -259,7 +287,10 @@
 
   /* ---------- ações de clique ---------- */
   const A = {
-    fechar, sair() { eu = null; dia = hoje(); area = 'todas'; fechar(); location.hash = ''; render(); },
+    fechar() { fila = null; fechar(); }, tutorial: () => tutorial(),
+    anotei() { fechar(); tutorial(); },
+    rodada() { const l = deAgora(minhas(ocs(hoje()))).l; fila = { i: 0, l: l.map(o => ({ id: o.t.id, slot: o.slot })) }; if (l.length === 1) fila = null; if (l.length === 1) A.fazer({ dataset: { id: l[0].t.id, slot: l[0].slot } }); else seguirFila(); },
+    sair() { TOUR.parar(); fila = null; eu = null; dia = hoje(); area = 'todas'; fechar(); location.hash = ''; render(); },
     dia(b) { const d = R.somar(dia, +b.dataset.n); if (d <= hoje()) dia = d; render(); },
     area(b) { area = b.dataset.v; render(); },
     ver: b => ver(b.dataset.id),
@@ -325,7 +356,10 @@
   /* ---------- formulários ---------- */
   const tx = (f, n) => f.elements[n].value.trim();
   const faltaFoto = f => { const i = $('[data-foto][data-obrig]', f); return i && !fotoAtual; };
-  const pronto = (r, ft) => { fechar(); render(); toast(r.ok === false ? 'Registrado. Está nas correções do gestor.' : 'Registrado às ' + R.hora(r.em) + '.'); };
+  const pronto = (r, ft) => {
+    fechar(); recem = r.id; render(); recem = null; if (navigator.vibrate) navigator.vibrate(r.ok === false ? [40, 60, 40] : 25);
+    if (fila && r.tipo === 'tarefa') { fila.i++; if (fila.l[fila.i]) { toast('Registrado. Próxima.'); return seguirFila(); } return seguirFila(); }
+    toast(r.ok === false ? 'Registrado. Está nas correções do gestor.' : 'Registrado às ' + R.hora(r.em) + '.'); };
   const tentativas = {};
   const F = {
     async inicio(f) {
@@ -337,13 +371,13 @@
       C = { v: 1, empresa: tx(f, 'empresa'), endereco: '', responsavel: '', pessoas: [p], tarefas: MODELO.tarefas(ter).map(t => Object.assign(t, { id: novoId('t'), desde: h, criadaEm: agora().toISOString(), versoes: [] }, t.cada ? { inicio: R.somar(h, 7) } : {})), documentos: MODELO.DOCUMENTOS.concat(on('sushi') ? [MODELO.DOC_SUSHI] : []).map(d => ({ id: novoId('d'), nome: d[0], norma: d[1] })), codSal: sal, cod: await hash(sal + cod) };
       await salvarC(); eu = p; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       location.hash = 'tarefas'; render();
-      abrir('Anote este código', '<p>Se você esquecer o PIN, só este código deixa criar outro. Ele não aparece de novo.</p><p class="codigo">' + cod + '</p><p>As tarefas mensais e semestrais começam daqui a 7 dias. Abra cada uma e acerte a data de verdade, principalmente a da caixa d’água.</p><div class="jan-pe"><button class="btn pri" data-a="fechar">Já anotei</button></div>');
+      abrir('Anote este código', '<p>Se você esquecer o PIN, só este código deixa criar outro. Ele não aparece de novo.</p><p class="codigo">' + cod + '</p><p>As tarefas mensais e semestrais começam daqui a 7 dias. Abra cada uma e acerte a data de verdade, principalmente a da caixa d’água.</p><div class="jan-pe"><button class="btn pri" data-a="anotei">Já anotei</button></div>');
     },
     async entrar(f) {
       const p = pessoa(f.dataset.id), t = tentativas[p.id] = tentativas[p.id] || { n: 0, ate: 0 };
       if (Date.now() < t.ate) return erro(f, 'Muitas tentativas. Espere ' + Math.ceil((t.ate - Date.now()) / 1000) + ' segundos.');
       if (!await pinCerto(p, tx(f, 'pin'))) { if (++t.n >= 5) { t.n = 0; t.ate = Date.now() + 3e4; } f.elements.pin.value = ''; f.elements.pin.focus(); return erro(f, 'PIN errado. Tente de novo.'); }
-      t.n = 0; eu = p; dia = hoje(); area = 'todas'; fechar(); render();
+      t.n = 0; eu = p; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial()) tutorial();
     },
     async recuperar(f) {
       const p = pessoa(f.dataset.id), t = tentativas.cod = tentativas.cod || { ate: 0 };
@@ -433,6 +467,41 @@
     if (f.elements.validade.value < hoje()) p.push('validade vencida'); if (f.elements.decisao.value !== 'Aceito') p.push('mercadoria não aceita'); return p;
   }
 
+  /* ---------- tutorial ---------- */
+  const CH = 'checklist-cvs3:tutorial-exemplo', papel = () => gestor() ? 'gestor' : 'equipe';
+  function viuTutorial() { if (!EXEMPLO) return !!eu.tutorial; try { return (localStorage.getItem(CH) || '').includes(papel()); } catch (e) { return false; } }
+  async function marcarTutorial() { if (viuTutorial()) return; if (!EXEMPLO) { eu.tutorial = hoje(); return salvarC(); } try { localStorage.setItem(CH, (localStorage.getItem(CH) || '') + papel() + ' '); } catch (e) { /* sem guardar, só aparece de novo */ } }
+  async function ir(h) { fechar(); if (location.hash === '#' + h) return render(); const p = new Promise(ok => window.addEventListener('hashchange', ok, { once: true })); location.hash = h; await p; }
+  const espera = ms => new Promise(ok => setTimeout(ok, ms));
+  async function digitar(txt, vale) { // demonstração: nada é gravado
+    const c = $('[name=temp]', dlg); if (!c) return; c.value = '';
+    for (const x of txt) { await espera(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260); if (!vale() || !c.isConnected) return; c.value += x; c.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+  function tutorial() {
+    if (!C || !eu) return;
+    fila = null; const tt = C.tarefas.find(t => t.tipo === 'temp' && !t.ate && t.max != null && t.max >= 0), g = gestor();
+    const medir = async () => { if (!$('form[data-f="fazer"]', dlg)) { await ir('hoje'); A.fazer({ dataset: { id: tt.id, slot: tt.horarios ? tt.horarios[0] : '' } }); } };
+    const alto = tt && String(tt.max + 3.4).replace('.', ','), bom = tt && String(Math.max(0, tt.max - .8)).replace('.', ',');
+    const l = [
+      { t: 'Olá, ' + eu.nome.split(' ')[0], p: 'Em um minuto você vê como registrar e onde fica cada coisa. Nada do que aparecer aqui é gravado.', antes: () => ir('hoje') },
+      { alvo: '.barra', t: 'O dia inteiro numa barra', p: 'Cada quadradinho é uma tarefa. Verde está feito, amarelo atrasou e vermelho saiu do padrão.', antes: () => ir('hoje') },
+      { alvo: '.agora', t: 'O que fazer agora', p: 'Mostra o próximo horário e quanto falta. Tocando no botão, o app abre uma tarefa atrás da outra.', antes: () => ir('hoje') }
+    ].concat(tt ? [
+      { alvo: '#janela .temp-in', t: 'Medir a temperatura', p: 'Digite o que está no termômetro. O app confere o limite sozinho.', antes: medir, depois: v => digitar(bom, v) },
+      { alvo: '#janela .temp-in', t: 'Passou do limite?', p: 'O número fica vermelho e o app pede o que foi feito para corrigir. O gestor recebe isso no painel.', antes: medir, depois: v => digitar(alto, v) },
+      { alvo: '#janela .foto-btn', t: 'Foto como prova', p: 'A foto sai com data, hora e seu nome. Em algumas limpezas ela é obrigatória.', antes: medir }
+    ] : [], [{ alvo: '.lancar-grade', t: 'O que não tem hora marcada', p: 'Chegou mercadoria, abriu o buffet, saiu comida para entrega: registre em Lançar.', antes: () => ir('lancar') }],
+    g ? [
+      { alvo: '.folha', t: 'O painel do gestor', p: 'As temperaturas da semana numa folha só. Vermelho passou do limite; traço é horário sem registro.', antes: () => ir('painel') },
+      { alvo: '.duas .cartao', t: 'Correções em aberto', p: 'O que saiu do padrão fica aqui até alguém confirmar que resolveu.', antes: () => ir('painel') },
+      { alvo: '.rel-form', t: 'Quando a fiscalização pedir', p: 'Escolha o período e imprima, salve em PDF ou baixe a planilha.', antes: () => ir('relatorio') },
+      { alvo: '.lancar-grade', t: 'Do seu jeito', p: 'Em Mais ficam as tarefas, a equipe, os documentos e a cópia de segurança. Baixe a cópia toda semana.', antes: () => ir('mais') }
+    ] : [], [EXEMPLO ? { t: 'Agora é com você', p: 'Mexa à vontade no exemplo. Quando quiser, monte o da sua cozinha.', botoes: [['Explorar o exemplo', () => ir('hoje')], ['Montar o meu', () => { location.href = 'app.html'; }]], antes: () => ir('hoje') }
+      : g ? { t: 'Falta pouco', p: 'Acerte a data das limpezas mensais e da caixa d’água, e cadastre a equipe com um PIN para cada um.', botoes: [['Acertar as tarefas', () => ir('tarefas')], ['Cadastrar a equipe', () => ir('equipe')]], antes: () => ir('mais') }
+        : { t: 'Pronto', p: 'Terminou de usar? Toque em Sair para o próximo entrar com o PIN dele.', antes: () => ir('hoje') }]);
+    return TOUR.iniciar(l, async f => { fechar(); await marcarTutorial(); if (f) await f(); else await ir('hoje'); });
+  }
+
   /* ---------- eventos ---------- */
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a] && !b.disabled) Promise.resolve(A[b.dataset.a](b)).catch(falhou); });
   let ocupado = false;
@@ -444,6 +513,7 @@
     const f = e.target.closest('form'); if (!f) return; const j = $('.julga', f);
     if (f.dataset.f === 'recebimento') { const c = R.RECEBIMENTO[f.elements.cat.value]; $('[data-temp]', f).hidden = !!c.semTemp; f.elements.temp.required = !c.semTemp; }
     if (e.target.name === 'cat') { const c = R.RECEBIMENTO[e.target.value]; $('.sinal', f).textContent = c.max < 0 ? '−' : '+'; }
+    if (f.dataset.f === 'entrar' && /^\d{4}$/.test(e.target.value)) return f.requestSubmit(); // 4 números: já entra
     if (!j) return; const v = lerTemp(f, 'temp'); let ok = true, m = '';
     if (f.dataset.f === 'fazer') { const t = tarefa(f.dataset.id); ok = v == null || R.dentro(v, t.min, t.max); m = v == null ? '' : ok ? 'Dentro do limite.' : 'Fora do limite: ' + R.faixa(t.min, t.max) + '.'; $('.so-nao', f).hidden = ok; }
     else if (f.dataset.f === 'recebimento') { const c = R.RECEBIMENTO[f.elements.cat.value]; ok = v == null || R.dentro(v, c.min, c.max); m = v == null ? 'Limite: ' + c.txt : ok ? 'Dentro do limite.' : 'Fora do limite: ' + c.txt + '.'; $('.so-nao', f).hidden = ok; }
@@ -472,7 +542,7 @@
   }
   /* aparelho compartilhado: 10 minutos parado, sai sozinho */
   let ultimo = Date.now(); ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { ultimo = Date.now(); }, true));
-  setInterval(() => { if (!eu) return; if (Date.now() - ultimo > 6e5) return A.sair(); if (!dlg.open && !document.activeElement.matches('input,select,textarea') && ['', '#hoje', '#painel'].includes(location.hash)) render(); }, 6e4);
+  setInterval(() => { if (!eu) return; if (Date.now() - ultimo > 6e5) return A.sair(); if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && ['', '#hoje', '#painel'].includes(location.hash)) render(); }, 6e4);
 
   (async () => {
     try {
