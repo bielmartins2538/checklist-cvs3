@@ -2,11 +2,31 @@
 (function (raiz) {
   'use strict';
   const TODOS = [0, 1, 2, 3, 4, 5, 6];
-  const AREAS = ['Temperaturas', 'Limpeza', 'Alimentos', 'Equipe', 'Instalações'];
+  const AREAS = ['Rotina', 'Temperaturas', 'Limpeza', 'Alimentos', 'Equipe', 'Instalações'];
   const POP = ' A frequência é a do seu POP; ajuste aqui.';
   const temp = (nome, max, norma) => ({ nome, area: 'Temperaturas', tipo: 'temp', max, min: null, dias: TODOS, horarios: ['10:00', '17:00'], foto: false, norma });
   const A48 = 'Art. 48: medir e registrar no mínimo 2 vezes ao dia. ';
   const FUNCOES = ['Cozinha', 'Auxiliar de cozinha', 'Limpeza', 'Salão', 'Bar', 'Estoque'];
+
+  const ABERTURA = ['Equipamentos refrigerados ligados e fechando bem', 'Exaustão ligada', 'Pia de mãos com sabonete, papel e lixeira com tampa', 'Bancadas e utensílios limpos', 'Nada vencido ou sem etiqueta na geladeira'];
+  const FECHAMENTO = ['Sobras etiquetadas e na geladeira', 'Gás fechado', 'Fogão, chapa e fritadeira desligados', 'Geladeiras e freezers fechados e ligados', 'Lixo retirado', 'Portas e janelas fechadas'];
+  /* prontas para acrescentar; sem "norma" = rotina da casa, a portaria não pede este registro */
+  const BIBLIOTECA = [
+    { nome: 'Abertura da cozinha', area: 'Rotina', horarios: ['10:00'], funcao: 'Cozinha', itens: ABERTURA },
+    { nome: 'Fechamento da cozinha', area: 'Rotina', horarios: ['23:00'], funcao: 'Cozinha', itens: FECHAMENTO },
+    { nome: 'Abertura do salão', area: 'Rotina', horarios: ['11:00'], funcao: 'Salão', itens: ['Piso, mesas e cadeiras limpos', 'Cardápios limpos', 'Banheiro do cliente limpo e abastecido', 'Luzes e ar-condicionado funcionando', 'Máquina de cartão testada'] },
+    { nome: 'Fechamento do salão e do caixa', area: 'Rotina', horarios: ['23:30'], funcao: 'Salão', itens: ['Caixa conferido', 'Mesas e piso limpos', 'Aparelhos e luzes desligados', 'Portas trancadas e alarme ligado'] },
+    { nome: 'Abertura do bar', area: 'Rotina', horarios: ['11:00'], funcao: 'Bar', itens: ['Gelo suficiente e protegido', 'Pá de gelo limpa e fora do gelo', 'Frutas cortadas com etiqueta', 'Copos limpos e sem trinca', 'Estoque de bebidas conferido'] },
+    { nome: 'Pias de mãos abastecidas', area: 'Limpeza', horarios: ['11:00', '18:00'], funcao: 'Auxiliar de cozinha', itens: ['Sabonete', 'Papel toalha', 'Lixeira com tampa sem contato manual'] },
+    { nome: 'Lavar a máquina de gelo', area: 'Limpeza', cada: 30, foto: true, funcao: 'Bar' },
+    { nome: 'Lavar o tambor e as bicas de chope', area: 'Limpeza', dias: [1], horarios: ['16:00'], foto: true, funcao: 'Bar' },
+    { nome: 'Limpar o estoque seco', area: 'Limpeza', dias: [1], horarios: ['16:00'], foto: true, funcao: 'Estoque', itens: ['Nada encostado no chão ou na parede', 'Vence primeiro, sai primeiro', 'Sem embalagem aberta sem etiqueta'] },
+    { nome: 'Higienizar hortifrúti', area: 'Alimentos', horarios: ['11:00'], funcao: 'Auxiliar de cozinha', norma: 'Art. 57.', instrucoes: 'Siga a diluição e o tempo do rótulo do produto.' },
+    { nome: 'Contar o estoque mínimo', area: 'Rotina', dias: [1, 4], horarios: ['16:00'], funcao: 'Estoque' },
+    { nome: 'Limpar filtros do ar-condicionado', area: 'Instalações', cada: 30, foto: true, funcao: 'Limpeza' },
+    { nome: 'Conferir extintores e saídas', area: 'Instalações', cada: 30, soGestor: true, itens: ['Extintores no lugar e sem obstrução', 'Validade da carga em dia', 'Pressão no verde', 'Saída livre'] },
+    { nome: 'Revisar borracha e porta das geladeiras', area: 'Instalações', cada: 30, soGestor: true }
+  ];
 
   /* ter: {geladeiras, pescado, freezers, camara, coifa, fritadeira, gordura, desmonta, estoque} */
   function tarefas(ter) {
@@ -36,6 +56,8 @@
     c('Lavar a caixa d’água', 'Instalações', { cada: 180, foto: true, soGestor: true, instrucoes: 'Guardar também o certificado se for empresa contratada.', norma: 'Art. 122: intervalo máximo de 6 meses.' });
     c('Verificar sinais de pragas', 'Instalações', { dias: [1], horarios: ['10:00'], soGestor: true, norma: 'Art. 135: controle contínuo.' + POP });
     c('Calibrar ou conferir termômetros', 'Instalações', { cada: 180, soGestor: true, norma: 'Arts. 147 e 177: calibração registrada.' + POP });
+    c('Abertura da cozinha', 'Rotina', { horarios: ['10:00'], funcao: 'Cozinha', itens: ABERTURA });
+    c('Fechamento da cozinha', 'Rotina', { funcao: 'Cozinha', itens: FECHAMENTO });
     return l;
   }
 
@@ -55,6 +77,6 @@
     ['Certificado do controle de pragas', 'Art. 135', null]
   ];
   const DOC_SUSHI = ['Receita padrão e laudo de pH do arroz temperado', 'Art. 64', null];
-  const M = { TODOS, AREAS, FUNCOES, tarefas, DOCUMENTOS, DOC_SUSHI };
+  const M = { TODOS, AREAS, FUNCOES, BIBLIOTECA, tarefas, DOCUMENTOS, DOC_SUSHI };
   if (typeof module !== 'undefined') module.exports = M; else raiz.MODELO = M;
 })(this);

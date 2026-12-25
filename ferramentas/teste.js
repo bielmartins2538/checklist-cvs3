@@ -32,4 +32,23 @@ a.equal(R.vence(c, []), '2026-12-10'); a.equal(R.vence(c, [reg({ dia: '2026-12-1
 a.deepEqual(est(c, [], '2026-12-25', D('2026-12-25', '12:00')), ['atrasado']); a.deepEqual(est(c, [reg({ slot: '' })], '2026-12-25', D('2026-12-25', '12:00')), ['feito']);
 a.equal(R.vence(Object.assign({}, c, { inicio: '2027-02-01', inicioFixo: '2026-12-25T14:00:00Z' }), [reg()]), '2027-02-01');
 a.equal(R.vence(Object.assign({}, c, { inicio: '2027-02-01', inicioFixo: '2026-12-25T14:00:00Z' }), [reg({ em: '2026-12-25T15:00:00Z' })]), '2027-01-24');
+// etiquetas: art. 44 e 63
+const E = '2026-12-25T10:00:00', dias = k => (R.validade(k, E) - new Date(E)) / 864e5;
+a.deepEqual(['pescadocru', 'pescadocoz', 'cozido', 'carne', 'temperada', 'frios', 'maionese', 'doce', 'demais', 'horti', 'cong18', 'cong19'].map(dias), [3, 1, 3, 3, 2, 3, 2, 3, 3, 3, 30, 90]);
+a.equal(R.hora(R.validade('arroz', E)), '18:00'); a.equal(R.validade('aberto', E), null);
+a.equal(R.iso(R.validade('cozido', E, '2026-12-26')), '2026-12-26'); a.equal(+R.validade('cozido', E, '2027-01-30'), +R.validade('cozido', E));
+a.equal(R.iso(R.validade('aberto', E, '2027-01-30')), '2027-01-30');
+const et = { validade: D('2026-12-28', '10:00').toISOString() };
+a.deepEqual([D('2026-12-26', '10:00'), D('2026-12-27', '12:00'), D('2026-12-28', '10:00')].map(x => R.sitEtiqueta(et, x)), ['ok', 'perto', 'vencida']); a.equal(R.sitEtiqueta(Object.assign({ baixa: {} }, et), D('2027-01-01', '10:00')), 'baixa');
+// modelos: nomes únicos, com horário ou intervalo, funções e áreas conhecidas
+a.equal(new Set(M.BIBLIOTECA.map(m => m.nome)).size, M.BIBLIOTECA.length); M.BIBLIOTECA.forEach(m => { a(m.cada || m.horarios.every(h => /^\d\d:\d\d$/.test(h)), m.nome); a(M.AREAS.includes(m.area)); a(!m.funcao || M.FUNCOES.includes(m.funcao)); });
+// uma vez só
+const u = { id: 't', nome: 'U', desde: '2026-12-01', dias: [], horarios: ['15:00'], uma: '2026-12-24' };
+a.deepEqual(est(u, [], '2026-12-25', D('2026-12-25', '12:00')), ['atrasado']); a.deepEqual(est(u, [reg({ dia: '2026-12-24', slot: '15:00' })], '2026-12-25', D('2026-12-25', '12:00')), []);
+a.deepEqual(est(u, [], '2026-12-24', D('2026-12-24', '12:00')), ['pendente']); a.deepEqual(est(Object.assign({}, u, { uma: '2026-12-26' }), [], '2026-12-25', D('2026-12-25', '12:00')), []);
+// agenda: semanal, a cada N, uma vez; diária fica de fora
+const ag = R.agenda([t, Object.assign({}, t, { id: 's', dias: [1] }), Object.assign({}, c, { id: 'c', cada: 10, inicio: '2026-12-20' }), Object.assign({}, u, { id: 'u', uma: '2026-12-27' })], {}, '2026-12-25', 15).map(x => x[0] + x[1].map(y => y.id));
+a.deepEqual(ag, ['2026-12-25c', '2026-12-27u', '2026-12-28s', '2027-01-04s,c']);
+const de = R.desempenho(R.ocorrencias([t], { t: [reg({ quemId: 'p', quem: 'P', em: D('2026-12-24', '09:50').toISOString(), dia: '2026-12-24' }), reg({ quemId: 'p', quem: 'P', slot: '17:00', dia: '2026-12-24', em: D('2026-12-24', '18:00').toISOString() })] }, '2026-12-24', D('2026-12-25', '12:00')));
+a.deepEqual(de.pessoas, [{ quem: 'P', total: 2, noPrazo: 1 }]); a.deepEqual(de.esquecidas, []);
 console.log('Tudo certo');

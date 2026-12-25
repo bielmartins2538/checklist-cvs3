@@ -63,6 +63,33 @@
     return { horas: h, limite: new Date(limite), proxima: new Date(ult + 2 * 36e5), descartar: h === 0 || agora.getTime() > limite, atrasada: agora.getTime() > ult + 2 * 36e5 };
   }
 
+  /* Art. 44: validade quando não há indicação do fabricante. h = horas contadas do preparo; sem h, a data é a do fabricante. */
+  const ETIQUETA = {
+    cozido: { nome: 'Cozido ou assado, sem pescado', h: 72, cons: 'até 4 °C', art: 'art. 44' },
+    demais: { nome: 'Outros preparados', h: 72, cons: 'até 4 °C', art: 'art. 44' },
+    carne: { nome: 'Carne ou ave crua', h: 72, cons: 'até 4 °C', art: 'art. 44' },
+    temperada: { nome: 'Carne moída, temperada, espeto ou bife rolê', h: 48, cons: 'até 4 °C', art: 'art. 44' },
+    pescadocru: { nome: 'Pescado cru', h: 72, cons: 'até 2 °C', art: 'art. 44' },
+    pescadocoz: { nome: 'Pescado cozido', h: 24, cons: 'até 2 °C', art: 'art. 44' },
+    frios: { nome: 'Frios e embutidos fatiados', h: 72, cons: 'até 4 °C', art: 'art. 44' },
+    maionese: { nome: 'Maionese e misturas com maionese', h: 48, cons: 'até 4 °C', art: 'art. 44' },
+    doce: { nome: 'Sobremesa, recheio ou preparo com laticínio', h: 72, cons: 'até 4 °C', art: 'art. 44' },
+    horti: { nome: 'Fruta, verdura ou legume lavado ou cortado, suco', h: 72, cons: 'até 5 °C', art: 'art. 44' },
+    cong18: { nome: 'Congelado entre −11 e −18 °C', h: 720, cons: 'de −11 a −18 °C', art: 'art. 44' },
+    cong19: { nome: 'Congelado abaixo de −18 °C', h: 2160, cons: 'abaixo de −18 °C', art: 'art. 44' },
+    arroz: { nome: 'Arroz de sushi temperado', h: 8, cons: 'ambiente, protegido', art: 'art. 63' },
+    aberto: { nome: 'Industrializado aberto ou fora da embalagem', inicio: 'Aberto', art: 'arts. 37 e 38' },
+    descongelo: { nome: 'Em descongelamento', inicio: 'Início', cons: 'abaixo de 5 °C', art: 'art. 53' }
+  };
+  /* dia escolhido antes do limite vale até o fim desse dia; nunca passa do limite da tabela */
+  function validade(cat, em, diaEsc) {
+    const c = ETIQUETA[cat], lim = c.h ? new Date(new Date(em).getTime() + c.h * 36e5) : null;
+    if (!diaEsc) return lim;
+    const d = deIso(diaEsc); d.setHours(23, 59);
+    return lim && d > lim ? lim : d;
+  }
+  function sitEtiqueta(r, agora) { const f = new Date(r.validade) - agora; return r.baixa ? 'baixa' : f <= 0 ? 'vencida' : f <= 864e5 ? 'perto' : 'ok'; }
+
   /* ---------- tarefas ---------- */
   /* t: {id, desde, ate?, dias:[0-6], horarios:['10:00'], cada:null|N, inicio, versoes:[{ate,dias,horarios,cada}]} */
   function regraEm(t, dia) {
@@ -89,7 +116,9 @@
       const ativa = t.desde <= dia && !(t.ate && t.ate < dia);
       if (ativa) {
         const r = regraEm(t, dia);
-        if (r.cada) {
+        if (r.uma) { // uma vez só: se passar do dia, continua atrasada até alguém registrar
+          if (!doDia.length && dia === hoje && r.uma <= dia && !regs.some(x => x.feito)) { const n = entre(r.uma, dia); poe(n ? '' : r.horarios[0], null, prazo(r.uma, r.horarios[0]), n); }
+        } else if (r.cada) {
           if (!doDia.length && dia === hoje) { const v = vence(t, regs); if (v <= dia) poe('', null, prazo(v, ''), entre(v, dia)); }
         } else if ((r.dias || []).includes(deIso(dia).getDay())) {
           (r.horarios || []).forEach(h => {
@@ -103,11 +132,34 @@
     });
     return out.sort((a, b) => ordemSlot(a.slot) - ordemSlot(b.slot) || (a.t.nome < b.t.nome ? -1 : 1));
   }
+  /* próximos dias, sem o que se repete todo dia */
+  function agenda(tarefas, porTarefa, de, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const d = somar(de, i), l = tarefas.filter(t => {
+        if (t.desde > d || (t.ate && t.ate < d)) return false; const regs = porTarefa[t.id] || [];
+        if (t.uma) return t.uma === d && !regs.some(r => vale(r) && r.feito);
+        if (t.cada) { const v = vence(t, regs), k = entre(v < de ? de : v, d); return k >= 0 && k % t.cada === 0; }
+        return t.dias.length < 7 && t.dias.includes(deIso(d).getDay());
+      });
+      if (l.length) out.push([d, l]);
+    }
+    return out;
+  }
+  /* por pessoa: quantos registros e quantos dentro do horário */
+  function desempenho(ocs) {
+    const g = {}, esq = {};
+    ocs.forEach(o => {
+      if (o.reg) { const p = g[o.reg.quemId] = g[o.reg.quemId] || { quem: o.reg.quem, total: 0, noPrazo: 0 }; p.total++; if (new Date(o.reg.em) <= o.prazo) p.noPrazo++; }
+      else if (o.estado === 'semregistro') esq[o.t.nome] = (esq[o.t.nome] || 0) + 1;
+    });
+    return { pessoas: Object.values(g).sort((a, b) => b.total - a.total), esquecidas: Object.entries(esq).sort((a, b) => b[1] - a[1]) };
+  }
   function resumo(ocs) {
     const c = e => ocs.filter(o => o.estado === e).length;
     const r = { total: ocs.length, feito: c('feito'), fora: c('fora'), naofeito: c('naofeito'), atrasado: c('atrasado'), pendente: c('pendente'), semregistro: c('semregistro') };
     r.registrados = r.feito + r.fora; return r;
   }
-  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, lerNumero, RECEBIMENTO, EXPOSICAO, horasMax, situacaoSessao, regraEm, vence, ocorrencias, resumo };
+  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
   if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
 })(this);
