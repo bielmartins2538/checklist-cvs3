@@ -248,7 +248,7 @@
   const sitCurso = p => !p.manipula ? null : p.curso && p.cursoHoras >= 8 ? ['ok', 'Curso de ' + p.cursoHoras + ' h'] : ['ruim', p.curso ? 'Curso com menos de 8 h' : 'Curso sem registro'];
   const ativas = () => { const pt = porTarefa(); return C.tarefas.filter(t => !t.ate && !(t.uma && (pt[t.id] || []).some(r => r.feito && !r.anulado))); };
   const tarefasDe = p => ativas().filter(t => R.ehDe(t, p));
-  T.equipe = () => voltar + '<div class="cab"><div><h1>Equipe</h1><p class="sub">Exame todo ano (art. 9º) e curso de 8 horas (art. 22) para quem manipula alimento.</p></div><button class="btn pri" data-a="ed-pessoa">' + ic('mais') + 'Novo funcionário</button></div><ul class="lista">' + C.pessoas.filter(p => !p.saiu).map(p => '<li><button class="item pendente" data-a="ed-pessoa" data-id="' + esc(p.id) + '"><span class="av">' + iniciais(p.nome) + '</span><span class="it-txt"><strong>' + esc(p.nome) + '</strong><small>' + esc(p.funcao) + (p.gestor ? ', gestor' : '') + '</small><small>' + (n => n ? tarefasN(n) : p.gestor ? 'Vê todas as tarefas' : 'Nenhuma tarefa direcionada')(tarefasDe(p).length) + '</small></span><span class="selos">' + [sitExame(p), sitCurso(p)].filter(Boolean).map(s => '<span class="selo ' + s[0] + '">' + s[1] + '</span>').join('') + '</span></button></li>').join('') + '</ul>';
+  T.equipe = () => voltar + '<div class="cab"><div><h1>Equipe</h1><p class="sub">Exame todo ano (art. 9º) e curso de 8 horas (art. 22) para quem manipula alimento.</p></div><button class="btn pri" data-a="ed-pessoa">' + ic('mais') + 'Novo funcionário</button></div><ul class="lista">' + C.pessoas.filter(p => !p.saiu).map(p => '<li><button class="item pendente" data-a="ed-pessoa" data-id="' + esc(p.id) + '"><span class="av">' + iniciais(p.nome) + '</span><span class="it-txt"><strong>' + esc(p.nome) + '</strong><small>' + esc(p.funcao) + '. ' + (p.gestor ? '<b>Gestor, acesso total</b>' : 'Só registra tarefas') + '</small><small>' + (n => n ? tarefasN(n) : p.gestor ? 'Vê todas as tarefas' : 'Nenhuma tarefa direcionada')(tarefasDe(p).length) + '</small></span><span class="selos">' + [sitExame(p), sitCurso(p)].filter(Boolean).map(s => '<span class="selo ' + s[0] + '">' + s[1] + '</span>').join('') + '</span></button></li>').join('') + '</ul>';
   const iniciais = n => esc(n.trim().split(/\s+/).filter((x, i, a) => i === 0 || i === a.length - 1).map(x => x[0]).join('').toUpperCase());
 
   function sitDoc(d) { if (!d.data) return ['ruim', 'Falta']; if (!d.validade) return ['ok', 'Em dia']; const n = R.entre(hoje(), d.validade); return n < 0 ? ['ruim', 'Vencido'] : n <= 30 ? ['aviso', 'Vence em ' + n + ' dias'] : ['ok', 'Até ' + R.br(d.validade)]; }
@@ -426,7 +426,7 @@
     async 'fim-tarefa'(b) { const t = tarefa(b.dataset.id); if (!confirm('Parar "' + t.nome + '"? Os registros já feitos continuam nos relatórios.')) return; t.ate = R.somar(hoje(), -1); await salvarC(); fechar(); render(); toast('Tarefa parada.'); },
     'ed-pessoa'(b) {
       const p = pessoa(b.dataset.id) || { nome: '', funcao: 'Cozinha', manipula: true }, novo = !p.id;
-      abrir(novo ? 'Novo funcionário' : p.nome, '<form data-f="pessoa" data-id="' + esc(p.id || '') + '">' + campo('Nome', inp('nome', p.nome, 'required maxlength="60"')) + campo('Função', inp('funcao', p.funcao, 'list="fun" required maxlength="40"'), 'As tarefas desta função já aparecem para ele. Pode digitar uma nova.') + '<datalist id="fun">' + funcoes().map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' + campo(novo ? 'PIN de 4 números' : 'PIN novo (deixe vazio para manter)', inp('pin', '', PINX + (novo ? 'required' : ''))) + listaTarefas(p) + '<div class="caixas">' + cx('manipula', 'Manipula ou serve alimentos', p.manipula) + cx('gestor', 'É gestor: vê o painel e muda as tarefas', p.gestor) + '</div>' + campo('Último exame (coprocultura e parasitológico)', '<input type="date" name="exame" max="' + R.iso(agora()) + '" value="' + esc(p.exame || '') + '">') + '<div class="duas-c">' + campo('Curso de Boas Práticas em', '<input type="date" name="curso" max="' + R.iso(agora()) + '" value="' + esc(p.curso || '') + '">') + campo('Carga horária', inp('cursoHoras', p.cursoHoras || '', 'type="number" min="0" max="400"')) + '</div>' + pe(novo ? 'Cadastrar funcionário' : 'Salvar funcionário', novo ? '' : '<button type="button" class="btn perigo" data-a="saiu" data-id="' + esc(p.id) + '">Saiu da equipe</button>') + '</form>');
+      abrir(novo ? 'Novo funcionário' : p.nome, '<form data-f="pessoa" data-id="' + esc(p.id || '') + '">' + campo('Nome', inp('nome', p.nome, 'required maxlength="60"')) + campo('Função', inp('funcao', p.funcao, 'list="fun" required maxlength="40"'), 'As tarefas desta função já aparecem para ele. Pode digitar uma nova.') + '<datalist id="fun">' + funcoes().map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' + campo(novo ? 'PIN de 4 números' : 'PIN novo (deixe vazio para manter)', inp('pin', '', PINX + (novo ? 'required' : ''))) + listaTarefas(p) + '<div class="caixas">' + cx('manipula', 'Manipula ou serve alimentos', p.manipula) + cx('gestor', 'Gestor ou gerente: acesso total. Cria e edita tarefas, equipe, relatórios e ajustes', p.gestor) + '</div>' + campo('Último exame (coprocultura e parasitológico)', '<input type="date" name="exame" max="' + R.iso(agora()) + '" value="' + esc(p.exame || '') + '">') + '<div class="duas-c">' + campo('Curso de Boas Práticas em', '<input type="date" name="curso" max="' + R.iso(agora()) + '" value="' + esc(p.curso || '') + '">') + campo('Carga horária', inp('cursoHoras', p.cursoHoras || '', 'type="number" min="0" max="400"')) + '</div>' + pe(novo ? 'Cadastrar funcionário' : 'Salvar funcionário', novo ? '' : '<button type="button" class="btn perigo" data-a="saiu" data-id="' + esc(p.id) + '">Saiu da equipe</button>') + '</form>');
     },
     async saiu(b) { const p = pessoa(b.dataset.id); if (p.gestor && outrosGestores(p.id) === 0) return erro($('form', dlg), 'Este é o único gestor. Marque outra pessoa como gestor antes.'); if (!confirm(p.nome + ' deixa de entrar no app. Os registros continuam. Confirmar?')) return; p.saiu = hoje(); await salvarC(); if (p.id === eu.id) return A.sair(); fechar(); render(); },
     'ed-doc'(b) { const d = C.documentos.find(x => x.id === b.dataset.id) || { nome: '', norma: '' }; abrir(d.id ? d.nome : 'Novo documento', '<form data-f="doc" data-id="' + esc(d.id || '') + '">' + campo('Nome', inp('nome', d.nome, 'required maxlength="100"')) + '<div class="duas-c">' + campo('Data do documento', '<input type="date" name="data" value="' + esc(d.data || '') + '">', 'Vazio conta como falta.') + campo('Vence em (se tiver)', '<input type="date" name="validade" value="' + esc(d.validade || '') + '">') + '</div>' + campo('Onde está guardado', inp('onde', d.onde || '', 'maxlength="100"')) + pe('Salvar documento', d.id ? '<button type="button" class="btn perigo" data-a="tira-doc" data-id="' + esc(d.id) + '">Tirar da lista</button>' : '') + '</form>'); },
@@ -650,11 +650,28 @@
     return TOUR.iniciar(l, async f => { fechar(); await marcarTutorial(); if (f) await f(); else await ir('hoje'); });
   }
 
+  /* ---------- quem pode o quê ----------
+     O funcionário só faz o que está nestas listas. Qualquer outra ação, inclusive uma criada depois, é só do gestor. */
+  const DA_EQUIPE = {
+    A: ['fechar', 'sair', 'tutorial', 'area', 'ver', 'li', 'sinal', 'rodada', 'fazer', 'nao-feito', 'lancar', 'sessao', 'encerrar', 'baixa', 'imp-etq', 'resolver'],
+    F: ['fazer', 'naofeito', 'etiqueta', 'recebimento', 'amostra', 'nova-sessao', 'leitura', 'encerrar', 'resolver']
+  };
+  const SEM_LOGIN = { A: ['fechar', 'entrar', 'esqueci'], F: ['entrar', 'recuperar'] };
+  function pode(tipo, nome, el) {
+    if (!C || gestor()) return true;
+    if (!eu) return SEM_LOGIN[tipo].includes(nome);
+    if (!DA_EQUIPE[tipo].includes(nome)) return false;
+    if (['fazer', 'nao-feito', 'naofeito'].includes(nome)) { const t = tarefa(el.dataset.id); return !!t && (R.ehDe(t, eu) || R.livre(t, C.pessoas)); }
+    if (nome === 'resolver') return minhasCorr().some(r => r.id === el.dataset.id);
+    return true;
+  }
+  const barrado = () => toast('Só o gestor pode fazer isto.');
+
   /* ---------- eventos ---------- */
-  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a] && !b.disabled) Promise.resolve(A[b.dataset.a](b)).catch(falhou); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !A[b.dataset.a] || b.disabled) return; if (!pode('A', b.dataset.a, b)) return barrado(); Promise.resolve(A[b.dataset.a](b)).catch(falhou); });
   let ocupado = false;
   document.addEventListener('submit', async e => {
-    const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); if (ocupado) return; ocupado = true;
+    const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); if (!pode('F', f.dataset.f, f)) return barrado(); if (ocupado) return; ocupado = true;
     try { await fotoPronta; if (f.isConnected) await F[f.dataset.f](f); } catch (x) { falhou(x); } finally { ocupado = false; }
   });
   document.addEventListener('input', e => {
@@ -681,7 +698,7 @@
       try { const lendo = lerFoto(el.files[0]); fotoPronta = lendo.catch(() => {}).then(() => new Promise(ok => setTimeout(ok))); const ft = await lendo; if (!el.isConnected) return; fotoAtual = ft; const im = new Image(); im.alt = 'Foto escolhida'; im.src = URL.createObjectURL(ft.blob); im.onload = () => URL.revokeObjectURL(im.src); pv.replaceChildren(im); $('span', el.parentElement).textContent = 'Tirar outra'; }
       catch (x) { fotoAtual = null; pv.textContent = 'Não consegui abrir esta foto. Tente outra.'; }
     }
-    if (el.matches('[data-restaurar]') && el.files[0]) restaurar(el.files[0]).catch(x => { console.error(x); toast('Este arquivo não é uma cópia válida. Nada foi mudado.'); });
+    if (el.matches('[data-restaurar]') && el.files[0] && gestor()) restaurar(el.files[0]).catch(x => { console.error(x); toast('Este arquivo não é uma cópia válida. Nada foi mudado.'); });
     if (el.name === 'tipo' || el.name === 'rep' || (el.name === 'funcao' && el.form.dataset.f === 'tarefa')) ajustaTarefa();
     if (el.name === 'funcao' && el.form.dataset.f === 'pessoa') $$('[data-t]', el.form).forEach(c => { if (c.checked !== c.defaultChecked) return; c.checked = c.defaultChecked = R.ehDe(tarefa(c.dataset.t), { id: el.form.dataset.id, funcao: el.value }); }); // mudou a função: marca as tarefas dela
   });
