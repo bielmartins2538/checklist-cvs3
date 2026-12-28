@@ -51,4 +51,11 @@ const ag = R.agenda([t, Object.assign({}, t, { id: 's', dias: [1] }), Object.ass
 a.deepEqual(ag, ['2026-12-25c', '2026-12-27u', '2026-12-28s', '2027-01-04s,c']);
 const de = R.desempenho(R.ocorrencias([t], { t: [reg({ quemId: 'p', quem: 'P', em: D('2026-12-24', '09:50').toISOString(), dia: '2026-12-24' }), reg({ quemId: 'p', quem: 'P', slot: '17:00', dia: '2026-12-24', em: D('2026-12-24', '18:00').toISOString() })] }, '2026-12-24', D('2026-12-25', '12:00')));
 a.deepEqual(de.pessoas, [{ quem: 'P', total: 2, noPrazo: 1 }]); a.deepEqual(de.esquecidas, []);
+// limite negativo em palavras e quem faz cada tarefa
+a.equal(R.faixa(null, -18), '−18 °C ou mais frio'); a.equal(R.faixa(null, 5), 'até 5 °C'); a.equal(R.explica(-10, null, -18), '−10 °C é mais quente que o limite de −18 °C.'); a.equal(R.explica(-20, null, -18), 'Dentro do limite.'); a.equal(R.dentro(-20, null, -18), true); a.equal(R.dentro(-10, null, -18), false);
+const G = [{ id: 'f', nome: 'Rafael A', funcao: 'Sushiman' }, { id: 'c1', nome: 'Caio', funcao: 'Cozinha' }, { id: 'c2', nome: 'Bia', funcao: 'cozinha ' }, { id: 'x', nome: 'Xis', funcao: 'Bar', saiu: '2026-12-01' }];
+const q1 = { funcao: '' }, q2 = { funcao: 'Cozinha' }, q3 = { funcao: '', pessoas: ['x'] };
+a.ok(R.livre(q1, G)); a.ok(R.livre(q3, G)); a.ok(!R.livre(q2, G)); a.ok(R.ehDe(q2, G[2])); a.ok(!R.ehDe(q2, G[0])); a.ok(R.semNinguem({ funcao: 'Bar' }, G)); a.ok(!R.ehDe({ soGestor: true, pessoas: ['f'] }, G[0]));
+R.darTarefa(q1, G[0]); a.deepEqual(q1.pessoas, ['f']); a.ok(!R.livre(q1, G)); a.ok(!R.ehDe(q1, G[1])); a.equal(R.quemFaz(q1, G), 'Rafael');
+R.darTarefa(q2, G[0]); a.equal(R.quemFaz(q2, G), 'Cozinha e Rafael'); R.tirarTarefa(q2, G[1], G); a.deepEqual([q2.funcao, q2.pessoas], ['', ['f', 'c2']]); a.equal(R.quemFaz(q2, G), 'Rafael e Bia'); a.equal(R.quemFaz(q3, G), 'Qualquer pessoa');
 console.log('Tudo certo');

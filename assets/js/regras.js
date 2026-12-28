@@ -26,9 +26,36 @@
   const graus = v => num(v) + ' °C';
   function faixa(min, max) {
     if (temLim(min) && temLim(max)) return 'de ' + num(min) + ' a ' + graus(max);
-    if (temLim(max)) return 'até ' + graus(max);
+    if (temLim(max)) return max < 0 ? graus(max) + ' ou mais frio' : 'até ' + graus(max);
     if (temLim(min)) return 'mínimo ' + graus(min);
     return 'conforme o rótulo do fabricante';
+  }
+  /* por que esta leitura não serve, em palavras: com número negativo muita gente se confunde */
+  function explica(v, min, max) {
+    if (temLim(max) && v > max) return graus(v) + ' é mais quente que o limite de ' + graus(max) + '.';
+    if (temLim(min) && v < min) return graus(v) + ' é mais frio que o mínimo de ' + graus(min) + '.';
+    return 'Dentro do limite.';
+  }
+
+  /* ---------- quem faz a tarefa ----------
+   * t.pessoas = funcionários escolhidos; t.funcao = todos daquela função. Vale para quem estiver em qualquer um dos dois.
+   * Sem ninguém escolhido e sem função, a tarefa é "livre": qualquer pessoa pode fazer. Quem saiu da equipe não conta. */
+  const igual = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const escolhidos = (t, gente) => gente.filter(p => !p.saiu && (t.pessoas || []).includes(p.id));
+  const livre = (t, gente) => !t.soGestor && !t.funcao && !escolhidos(t, gente).length;
+  const ehDe = (t, p) => !t.soGestor && ((t.pessoas || []).includes(p.id) || !!t.funcao && igual(t.funcao, p.funcao));
+  const semNinguem = (t, gente) => !t.soGestor && !!t.funcao && !gente.some(p => !p.saiu && ehDe(t, p));
+  function darTarefa(t, p) { if (!ehDe(t, p)) t.pessoas = (t.pessoas || []).concat(p.id); }
+  function tirarTarefa(t, p, gente) {
+    t.pessoas = (t.pessoas || []).filter(id => id !== p.id);
+    if (t.funcao && igual(t.funcao, p.funcao)) { // era da função inteira: continua com os outros da função
+      gente.filter(x => !x.saiu && x.id !== p.id && igual(x.funcao, t.funcao)).forEach(x => { if (!t.pessoas.includes(x.id)) t.pessoas.push(x.id); }); t.funcao = '';
+    }
+  }
+  function quemFaz(t, gente) {
+    if (t.soGestor) return 'Gestor';
+    const n = escolhidos(t, gente).filter(p => !(t.funcao && igual(t.funcao, p.funcao))).map(p => p.nome.trim().split(/\s+/)[0]), l = (t.funcao ? [t.funcao] : []).concat(n);
+    return !l.length ? 'Qualquer pessoa' : l.length === 1 ? l[0] : l.length > 3 ? l.slice(0, 2).join(', ') + ' e mais ' + (l.length - 2) : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
   }
   function lerNumero(s) {
     const t = String(s == null ? '' : s).trim().replace('−', '-').replace(',', '.');
@@ -160,6 +187,6 @@
     const r = { total: ocs.length, feito: c('feito'), fora: c('fora'), naofeito: c('naofeito'), atrasado: c('atrasado'), pendente: c('pendente'), semregistro: c('semregistro') };
     r.registrados = r.feito + r.fora; return r;
   }
-  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
+  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
   if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
 })(this);
