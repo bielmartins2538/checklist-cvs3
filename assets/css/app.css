@@ -32,6 +32,7 @@ main:focus { outline: none; }
 #abas { display: flex; gap: 4px; } #abas a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 8px; color: #D5DEE9; text-decoration: none; font-weight: 500; font-size: 14px; }
 #abas a:hover { color: #fff; } #abas a[aria-current] { background: #fff; color: var(--azul); }
 .faixa { background: var(--azul-100); color: var(--tinta-2); text-align: center; padding: 8px 16px; font-weight: 500; font-size: 14px; } .faixa a { color: inherit; } main > .faixa { background: var(--aviso-50); color: var(--aviso); border-radius: 8px; margin-bottom: 16px; }
+.faixa.privada { background: var(--aviso-50); color: var(--aviso); }
 .app main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--linha-2); border-radius: 8px; background: #fff; color: var(--tinta); font-weight: 600; font-size: 14.5px; text-decoration: none; position: relative; transition: background-color .15s var(--curva), transform .15s var(--curva); }
@@ -86,7 +87,7 @@ fieldset { border: 0; padding: 0; margin: 24px 0 0; } legend { font: 600 19px/1.
 
 dialog { width: min(560px, 100%); max-height: 92dvh; border: 0; border-radius: 12px; padding: 0; color: inherit; overflow-y: auto; } dialog::backdrop { background: rgba(3, 25, 50, .55); }
 .jan-topo { position: sticky; top: 0; z-index: 2; background: #fff; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 12px 8px 20px; } .jan-topo h2 { font-size: 22px; } .jan-corpo { padding: 0 20px 20px; } .jan-corpo form > .campo:first-child { margin-top: 4px; } .jan-pe { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 20px; } .jan-pe .pri { flex: 1 1 200px; min-height: 52px; } .jan-pe .btn:not(.pri) { min-height: 52px; } .ficha div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--linha); } .ficha dt { color: var(--tinta-3); } .ficha dd { overflow-wrap: anywhere; } .jan-corpo > .muted { margin-top: 12px; font-size: 13.5px; }
-.toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 8px; z-index: 50; width: max-content; max-width: calc(100vw - 32px); font-weight: 500; }
+.toast { position: fixed; inset: auto; margin: 0; border: 0; left: 50%; bottom: 88px; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 8px; z-index: 50; width: max-content; max-width: calc(100vw - 32px); font-weight: 500; }
 
 /* o que fazer agora */
 .agora { display: flex; align-items: center; gap: 20px; background: #061B33; color: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 24px; } .agora > div { flex: 1; min-width: 0; } .agora h2 { font-size: 20px; } .agora p { color: #B4C3D4; margin-top: 4px; } .agora-n { font: 500 48px/1 var(--titulo); font-stretch: 78%; font-variant-numeric: tabular-nums; } .agora.atraso .agora-n { color: #FFC46B; } .agora .btn { min-height: 48px; }

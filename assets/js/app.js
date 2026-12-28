@@ -10,7 +10,7 @@
   const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const DIAS_L = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
-  let livresAberto = false, C = null, REGS = [], eu = null, dia = R.diaDe(agora()), area = 'todas';
+  let livresAberto = false, C = null, REGS = [], eu = null, dia = R.diaDe(agora()), area = 'todas', privada = false;
   let rel = { de: R.somar(R.diaDe(agora()), -6), ate: R.diaDe(agora()), fotos: false };
   const gestor = () => !!(eu && eu.gestor);
   const hoje = () => R.diaDe(agora());
@@ -44,8 +44,15 @@
   const pinCerto = async (p, pin) => p.pin === await hash(p.sal + pin);
 
   let tToast;
-  function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => { t.hidden = true; }, 4500); }
-  const falhou = e => { console.error(e); toast('Não consegui salvar neste aparelho. Veja se há espaço livre e tente de novo.'); };
+  function toast(m) {
+    const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tToast);
+    if (t.showPopover) { t.popover = 'manual'; if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } // fica na frente da janela aberta
+    tToast = setTimeout(() => { if (t.hidePopover && t.matches(':popover-open')) t.hidePopover(); t.hidden = true; }, 4500);
+  }
+  const falhou = e => {
+    console.error(e); const f = dlg.open && $('form', dlg), m = 'Não consegui salvar neste aparelho. Veja se há espaço livre e tente de novo.';
+    if (f && $('.jan-pe, .pe', f)) erro(f, m); else toast(m);
+  };
   async function salvarC() { await BANCO.salvarConfig(C); }
   async function gravar(r, fotos) { await BANCO.salvarRegistro(r, fotos); const i = REGS.findIndex(x => x.id === r.id); if (i < 0) REGS.push(r); else REGS[i] = r; }
   const carimbo = () => ({ em: agora().toISOString(), quemId: eu.id, quem: eu.nome, funcao: eu.funcao });
@@ -319,6 +326,7 @@
     const el = $('#tela'), nav = $('#abas');
     $('#faixa-exemplo').hidden = !EXEMPLO;
     $('#quem').innerHTML = eu ? '<button data-a="sair"><span>' + esc(eu.nome.split(' ')[0]) + '</span>' + ic('sair') + 'Sair</button>' : '';
+    $('#faixa-privada').hidden = !privada || EXEMPLO;
     const entra = n => { el.classList.toggle('entra', telaAntes !== n); telaAntes = n; };
     if (!C) { nav.hidden = true; entra('#inicio'); el.innerHTML = telaInicio(); return; }
     if (!eu) { nav.hidden = true; entra('#entrar'); el.innerHTML = telaEntrar(); return; }
@@ -721,6 +729,7 @@
       C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : [];
       if (EXEMPLO && (!C || C.feitoEm !== hoje() || C.ex !== 6)) { const x = await criarExemplo(hash); await BANCO.trocarTudo(x.config, x.registros, []); C = x.config; REGS = x.registros; }
       render(); vigiar(); acesa();
+      BANCO.recusaBlob().then(x => { privada = x; $('#faixa-privada').hidden = !x || EXEMPLO; });
     } catch (e) { console.error(e); $('#tela').innerHTML = '<p class="vazio">Este navegador não deixou guardar dados. Saia da janela anônima ou use o Chrome ou o Safari atualizado.</p>'; }
   })();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
