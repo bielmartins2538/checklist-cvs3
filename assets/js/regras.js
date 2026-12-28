@@ -187,6 +187,41 @@
     const r = { total: ocs.length, feito: c('feito'), fora: c('fora'), naofeito: c('naofeito'), atrasado: c('atrasado'), pendente: c('pendente'), semregistro: c('semregistro') };
     r.registrados = r.feito + r.fora; return r;
   }
-  const R = { VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
+
+  /* ---------- juntar aparelho e conta ----------
+   * canon: mesmo conteúdo, mesmo texto (o banco devolve as chaves em outra ordem). */
+  function canon(v) {
+    if (Array.isArray(v)) return '[' + v.map(x => canon(x === undefined ? null : x)).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  const mesmo = (x, y) => x === y || (x === undefined || y === undefined ? false : canon(x) === canon(y));
+  const comId = l => Array.isArray(l) && l.every(x => x && typeof x === 'object' && typeof x.id === 'string');
+  /* três versões: a última que os dois tinham em comum, a daqui e a da conta. Cada mudança entra; se os dois mexeram no mesmo campo, fica a daqui. */
+  function juntar3(base, aqui, la) {
+    if (mesmo(aqui, la) || mesmo(la, base)) return aqui;
+    if (mesmo(aqui, base)) return la;
+    if (comId(aqui) && comId(la)) return juntarLista(comId(base) ? base : [], aqui, la);
+    const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+    if (!obj(aqui) || !obj(la)) return aqui;
+    const o = {}, b = obj(base) ? base : {};
+    new Set(Object.keys(la).concat(Object.keys(aqui))).forEach(k => { const v = juntar3(b[k], aqui[k], la[k]); if (v !== undefined) o[k] = v; });
+    return o;
+  }
+  function juntarLista(base, aqui, la) {
+    const acha = (l, id) => l.find(x => x.id === id), r = [];
+    la.forEach(x => { const a = acha(aqui, x.id), b = acha(base, x.id); if (a) r.push(juntar3(b, a, x)); else if (!b || !mesmo(b, x)) r.push(x); });
+    aqui.forEach(a => { if (acha(la, a.id)) return; const b = acha(base, a.id); if (!b || !mesmo(b, a)) r.push(a); });
+    return r;
+  }
+  /* o mesmo registro mexido em dois aparelhos: nada do que foi anotado se perde; vale a anotação mais nova */
+  function juntarRegistro(aqui, la) {
+    const o = Object.assign({}, la, aqui);
+    ['conf', 'correcao', 'anulado', 'baixa', 'plano', 'fim'].forEach(k => { const a = aqui[k], b = la[k]; o[k] = a && b ? ((b.em || '') > (a.em || '') ? b : a) : a || b; if (o[k] === undefined) delete o[k]; });
+    if (Array.isArray(aqui.leituras) && Array.isArray(la.leituras)) { const v = new Set(); o.leituras = la.leituras.concat(aqui.leituras).filter(l => !v.has(l.em) && v.add(l.em)).sort((a, b) => a.em < b.em ? -1 : 1); }
+    return o;
+  }
+
+  const R = { canon, juntar3, juntarRegistro, VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
   if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
 })(this);

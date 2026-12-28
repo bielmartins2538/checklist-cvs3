@@ -1,4 +1,4 @@
-/* Telas do Checklist CVS 3. Sem servidor: tudo fica no IndexedDB deste aparelho. */
+/* Telas do Checklist CVS 3. Tudo é gravado primeiro no IndexedDB deste aparelho; com conta, nuvem.js leva e traz. */
 (function () {
   'use strict';
   const EXEMPLO = new URLSearchParams(location.search).get('exemplo') === '1';
@@ -12,6 +12,8 @@
 
   let livresAberto = false, C = null, REGS = [], eu = null, dia = R.diaDe(agora()), area = 'todas', privada = false;
   let rel = { de: R.somar(R.diaDe(agora()), -6), ate: R.diaDe(agora()), fotos: false };
+  let vinda = ''; // conta aberta e checklist ainda não veio: 'trazendo', 'escolher' ou 'falhou'
+  const conta = () => EXEMPLO ? null : NUVEM.conta();
   const gestor = () => !!(eu && eu.gestor);
   const hoje = () => R.diaDe(agora());
   const pessoa = id => C.pessoas.find(p => p.id === id);
@@ -53,8 +55,8 @@
     console.error(e); const f = dlg.open && $('form', dlg), m = 'Não consegui salvar neste aparelho. Veja se há espaço livre e tente de novo.';
     if (f && $('.jan-pe, .pe', f)) erro(f, m); else toast(m);
   };
-  async function salvarC() { await BANCO.salvarConfig(C); }
-  async function gravar(r, fotos) { await BANCO.salvarRegistro(r, fotos); const i = REGS.findIndex(x => x.id === r.id); if (i < 0) REGS.push(r); else REGS[i] = r; }
+  async function salvarC() { await BANCO.salvarConfig(C); NUVEM.agendar(); }
+  async function gravar(r, fotos) { await BANCO.salvarRegistro(r, fotos); const i = REGS.findIndex(x => x.id === r.id); if (i < 0) REGS.push(r); else REGS[i] = r; NUVEM.agendar(); }
   const carimbo = () => ({ em: agora().toISOString(), quemId: eu.id, quem: eu.nome, funcao: eu.funcao });
 
   /* ---------- janela ---------- */
@@ -94,10 +96,12 @@
       return { id: novoId('f'), blob };
     } finally { URL.revokeObjectURL(url); }
   }
+  /* foto tirada em outro aparelho da conta vem na hora em que alguém abre */
+  const acharFoto = async id => await BANCO.foto(id).catch(() => null) || (conta() ? await NUVEM.foto(id).catch(() => null) : null);
   async function porFotos(raiz) {
     for (const el of $$('img[data-fid]', raiz)) {
-      const b = await BANCO.foto(el.dataset.fid).catch(() => null);
-      if (b) { el.src = URL.createObjectURL(b); await el.decode().catch(() => {}); URL.revokeObjectURL(el.src); } else el.replaceWith('Foto não encontrada');
+      const b = await acharFoto(el.dataset.fid);
+      if (b) { el.src = URL.createObjectURL(b); await el.decode().catch(() => {}); URL.revokeObjectURL(el.src); } else el.replaceWith(conta() ? 'Esta foto ainda não chegou a este aparelho.' : 'Foto não encontrada');
     }
   }
   const imgFoto = (id, alt) => id ? '<img class="foto" data-fid="' + esc(id) + '" alt="' + esc(alt || 'Foto do registro') + '">' : '';
@@ -200,7 +204,7 @@
     const docs = docsAtencao(), cf = porConferir();
     return '<div class="cab"><div><h1>Painel</h1><p class="sub">Últimos 7 dias de ' + esc(C.empresa) + '</p></div><button class="btn" data-a="resumo-dia">Mandar resumo no WhatsApp</button></div>' + cartaoFiscal() +
       '<section class="folha"><div class="folha-topo"><h2>Folha de temperaturas</h2><p>Vermelho é leitura acima do limite. Traço é horário sem registro.</p></div>' + (temps.length ? '<div class="rolagem"><table class="tab-temp"><thead><tr><th>Equipamento</th>' + dias.map(d => '<th>' + DIAS[R.deIso(d).getDay()] + ' ' + d.slice(8) + '</th>').join('') + '</tr></thead><tbody>' +
-        temps.map(t => '<tr><th>' + esc(t.nome) + '<small>' + R.faixa(t.min, t.max) + '</small></th>' + dias.map(d => '<td>' + porD[d].filter(o => o.t.id === t.id).map(o => o.reg ? (o.reg.valor != null ? '<button class="leit' + (o.reg.ok ? '' : ' fora') + '" data-a="ver" data-id="' + esc(o.reg.id) + '">' + R.num(o.reg.valor) + '</button>' : '<button class="leit fora" data-a="ver" data-id="' + esc(o.reg.id) + '">não medido</button>') : '<span class="leit ' + (o.estado === 'pendente' ? 'espera' : 'falta') + '" title="' + ESTADO[o.estado][1] + '">' + (o.estado === 'pendente' ? o.slot : '—') + '</span>').join('') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<p class="vazio">Nenhum equipamento cadastrado.</p>') + '</section>' +
+        temps.map(t => '<tr><th>' + esc(t.nome) + '<small>' + R.faixa(t.min, t.max) + '</small></th>' + dias.map(d => '<td>' + porD[d].filter(o => o.t.id === t.id).map(o => o.reg ? (o.reg.valor != null ? '<button class="leit' + (o.reg.ok ? '' : ' fora') + '" data-a="ver" data-id="' + esc(o.reg.id) + '">' + R.num(o.reg.valor) + '</button>' : '<button class="leit fora" data-a="ver" data-id="' + esc(o.reg.id) + '">não medido</button>') : '<span class="leit ' + (o.estado === 'pendente' ? 'vinda' : 'falta') + '" title="' + ESTADO[o.estado][1] + '">' + (o.estado === 'pendente' ? o.slot : '—') + '</span>').join('') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<p class="vazio">Nenhum equipamento cadastrado.</p>') + '</section>' +
       (cf.length ? '<section class="cartao"><h2>Esperando a sua conferência <span>' + cf.length + '</span></h2><p class="muted">Limpezas com foto feitas pela equipe. Abra, veja e aprove ou devolva.</p><ul class="lista">' + cf.slice(0, 4).map(r => '<li><button class="item pendente" data-a="ver" data-id="' + esc(r.id) + '"><span class="marca-it">' + ic('camera') + '</span><span class="it-txt"><strong>' + esc(r.nome) + '</strong><small>' + R.br(r.dia) + ' às ' + R.hora(r.em) + ', ' + esc(r.quem) + '</small></span></button></li>').join('') + '</ul></section>' : '') +
       '<div class="duas"><section class="cartao"><h2>Correções em aberto <span>' + ab.length + '</span></h2>' + (ab.length ? '<ul class="lista">' + ab.map(linhaCorr).join('') + '</ul>' : '<p class="muted">Nada pendente. O que sair do padrão aparece aqui até alguém confirmar que resolveu.</p>') +
       '</section><section class="cartao"><h2>Atrasados hoje <span>' + atr.length + '</span></h2>' + (atr.length ? '<ul class="simples">' + atr.map(o => '<li><strong>' + esc(o.t.nome) + '</strong><small>' + (o.atrasoDias ? 'há ' + o.atrasoDias + (o.atrasoDias === 1 ? ' dia' : ' dias') : 'era até ' + (o.slot || 'ontem')) + ', ' + esc(quemFaz(o.t)) + '</small></li>').join('') + '</ul>' : '<p class="muted">Tudo em dia até agora.</p>') + '</section>' +
@@ -225,7 +229,7 @@
       ['Exame anual da equipe', 'art. 9º', n(ruim(sitExame), 'pessoa sem exame em dia', 'pessoas sem exame em dia', 'Todos em dia'), '#equipe'],
       ['Curso de 8 horas', 'art. 22', n(ruim(sitCurso), 'pessoa sem curso', 'pessoas sem curso', 'Todos com curso'), '#equipe'],
       ['Registros guardados', 'art. 181, mínimo de 180 dias', dd >= 180 ? ['ok', dd + ' dias guardados'] : ['aviso', dd + ' de 180 dias'], '#relatorio'],
-      ['Cópia de segurança', '', cop == null ? ['ruim', 'Nunca baixada'] : cop >= 7 ? ['aviso', 'Há ' + cop + ' dias'] : ['ok', cop ? 'Há ' + cop + (cop === 1 ? ' dia' : ' dias') : 'Baixada hoje'], '#ajustes']
+      conta() ? ['Registros salvos na conta', '', NUVEM.estado().faltam ? ['aviso', NUVEM.estado().faltam + ' para subir'] : ['ok', 'Em dia'], '#ajustes'] : ['Cópia de segurança', '', cop == null ? ['ruim', 'Nunca baixada'] : cop >= 7 ? ['aviso', 'Há ' + cop + ' dias'] : ['ok', cop ? 'Há ' + cop + (cop === 1 ? ' dia' : ' dias') : 'Baixada hoje'], '#ajustes']
     ];
   }
   const faltamF = () => pontosFiscal().filter(p => p[2][0] === 'ruim').length;
@@ -262,9 +266,9 @@
   function docsAtencao() { const o = []; C.documentos.forEach(d => { const s = sitDoc(d); if (s[0] !== 'ok') o.push([d.nome, s[1]]); }); C.pessoas.filter(p => !p.saiu).forEach(p => [sitExame(p), sitCurso(p)].forEach(s => { if (s && s[0] !== 'ok') o.push([p.nome, s[1]]); })); return o; }
   T.documentos = () => voltar + '<div class="cab"><div><h1>Documentos</h1><p class="sub">Controle do que precisa estar no estabelecimento quando a fiscalização pedir. O original fica com você.</p></div><button class="btn pri" data-a="ed-doc">' + ic('mais') + 'Novo documento</button></div><ul class="lista">' + C.documentos.map(d => { const s = sitDoc(d); return '<li><button class="item pendente" data-a="ed-doc" data-id="' + esc(d.id) + '"><span class="it-txt"><strong>' + esc(d.nome) + '</strong><small>' + [d.norma, d.data && 'de ' + R.br(d.data), d.onde && 'guardado em: ' + d.onde].filter(Boolean).map(esc).join(', ') + '</small></span><span class="selo ' + s[0] + '">' + s[1] + '</span></button></li>'; }).join('') + '</ul>';
 
-  T.ajustes = () => voltar + '<div class="cab"><h1>Ajustes e cópia de segurança</h1></div><form class="cartao" data-f="empresa"><h2>Dados do estabelecimento</h2>' + campo('Nome do estabelecimento', inp('empresa', C.empresa, 'required maxlength="80"')) + campo('Endereço', inp('endereco', C.endereco, 'maxlength="140"')) + campo('Responsável técnico ou legal', inp('responsavel', C.responsavel, 'maxlength="80"'), 'Sai no relatório, no lugar da assinatura.') + '<div class="pe"><button class="btn pri">Salvar dados</button></div></form>' +
+  T.ajustes = () => voltar + '<div class="cab"><h1>Ajustes e cópia de segurança</h1></div>' + (EXEMPLO ? '' : cartaoConta()) + '<form class="cartao" data-f="empresa"><h2>Dados do estabelecimento</h2>' + campo('Nome do estabelecimento', inp('empresa', C.empresa, 'required maxlength="80"')) + campo('Endereço', inp('endereco', C.endereco, 'maxlength="140"')) + campo('Responsável técnico ou legal', inp('responsavel', C.responsavel, 'maxlength="80"'), 'Sai no relatório, no lugar da assinatura.') + '<div class="pe"><button class="btn pri">Salvar dados</button></div></form>' +
     '<section class="cartao"><h2>Aviso de atraso</h2><p>Com o app aberto neste aparelho, toca um som quando uma tarefa atrasa ou um alimento vence, mesmo sem ninguém logado. A tela fica acesa. Com o app fechado, não avisa.</p><div class="acoes"><button class="btn' + (C.aviso ? '' : ' pri') + '" data-a="aviso">' + (C.aviso ? 'Desligar aviso' : 'Ligar aviso') + '</button>' + (C.aviso ? '<button class="btn" data-a="testar-som">Ouvir o som</button>' : '') + '</div></section>' +
-    '<section class="cartao"><h2>Cópia de segurança</h2><p>Os registros e as fotos ficam só neste aparelho. Se ele quebrar ou alguém limpar o navegador, só a cópia salva você. A portaria manda guardar os registros por pelo menos 180 dias.</p><p class="muted">' + (C.ultimaCopia ? 'Última cópia: ' + R.br(C.ultimaCopia) : 'Nenhuma cópia baixada ainda.') + '</p><div class="acoes"><button class="btn pri" data-a="copia">' + ic('baixar') + 'Baixar cópia</button><label class="btn">Restaurar cópia<input type="file" accept=".json,application/json" data-restaurar class="sr"></label></div></section>';
+    '<section class="cartao"><h2>Cópia de segurança</h2><p>' + (conta() ? 'Os registros e as fotos já ficam na conta. A cópia é um reforço, para guardar em outro lugar.' : 'Os registros e as fotos ficam só neste aparelho. Se ele quebrar ou alguém limpar o navegador, só a cópia salva você.') + ' A portaria manda guardar os registros por pelo menos 180 dias.</p><p class="muted">' + (C.ultimaCopia ? 'Última cópia: ' + R.br(C.ultimaCopia) : 'Nenhuma cópia baixada ainda.') + '</p><div class="acoes"><button class="btn pri" data-a="copia">' + ic('baixar') + 'Baixar cópia</button><label class="btn">Restaurar cópia<input type="file" accept=".json,application/json" data-restaurar class="sr"></label></div></section>';
 
   T.relatorio = () => { const seg = relatorioDados(); return '<div class="cab"><div><h1>Relatórios</h1><p class="sub">Para a fiscalização, para a consultoria ou para o arquivo.</p></div></div><form class="cartao rel-form" data-f="rel">' + campo('De', '<input type="date" name="de" value="' + rel.de + '" max="' + hoje() + '" required>') + campo('Até', '<input type="date" name="ate" value="' + rel.ate + '" max="' + hoje() + '" required>') + '<label class="caixa"><input type="checkbox" name="fotos"' + (rel.fotos ? ' checked' : '') + '> Incluir as fotos</label><div class="pe"><button class="btn">Atualizar</button><button type="button" class="btn" data-a="csv">' + ic('baixar') + 'Planilha CSV</button><button type="button" class="btn pri" data-a="imprimir">' + ic('imprimir') + 'Imprimir ou salvar PDF</button></div></form><div class="papel">' + relatorioHtml(seg) + '</div>'; };
 
@@ -317,7 +321,28 @@
   }
   const cx = (n, t, on) => '<label class="caixa"><input type="checkbox" name="' + n + '"' + (on ? ' checked' : '') + '> ' + t + '</label>';
   const PINX = 'inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" class="pin" ';
-  const telaInicio = () => '<form class="cartao inicio" data-f="inicio"><h1>Montar o checklist da sua cozinha</h1><p class="sub">Responda isto e as tarefas já saem prontas. Tudo pode ser mudado depois.</p>' + campo('Nome do estabelecimento', inp('empresa', '', 'required maxlength="80"')) + '<div class="duas-c">' + campo('Seu nome', inp('nome', '', 'required maxlength="60"')) + campo('Crie um PIN de 4 números', inp('pin', '', PINX + 'type="password" required')) + '</div><fieldset><legend>O que tem na cozinha?</legend><div class="duas-c">' + campo('Geladeiras', inp('geladeiras', 2, 'type="number" min="0" max="20" required')) + campo('Freezers', inp('freezers', 1, 'type="number" min="0" max="20" required')) + '</div><div class="caixas">' + cx('camara', 'Câmara fria') + cx('pescado', 'Geladeira só de pescados') + cx('sushi', 'Arroz de sushi') + cx('coifa', 'Coifa', 1) + cx('fritadeira', 'Fritadeira', 1) + cx('desmonta', 'Moedor, fatiador ou liquidificador', 1) + cx('gordura', 'Caixa de gordura', 1) + cx('estoque', 'Estoque seco', 1) + '</div></fieldset><p class="nota">Os dados ficam só neste aparelho. Use o tablet ou celular que fica na cozinha: a equipe toda registra nele, cada um com o seu PIN.</p><div class="pe"><button class="btn pri">Criar meu checklist</button></div></form>';
+  /* ---------- conta da Gestão A&B ---------- */
+  const SITE_CONTA = 'https://bielmartins2538.github.io/gestao-ab/conta.html';
+  const formConta = () => '<form data-f="conta-entrar"><p>Use o mesmo e-mail e senha da Gestão A&amp;B. Cada conta vê só o próprio checklist.</p>' + campo('E-mail', inp('email', conta() ? conta().email : '', 'type="email" autocomplete="username" required maxlength="120"' + (conta() ? ' readonly' : ''))) + campo('Senha', inp('senha', '', 'type="password" autocomplete="current-password" required maxlength="200"')) + pe('Entrar na conta') + '<p class="muted"><a href="' + SITE_CONTA + '#criar" target="_blank" rel="noopener">Criar conta grátis</a> ou <a href="' + SITE_CONTA + '#esqueci" target="_blank" rel="noopener">recuperar a senha</a></p></form>';
+  const nFalta = n => n + (n === 1 ? ' item' : ' itens');
+  function textoConta() {
+    const e = NUVEM.estado();
+    return { salvo: 'Tudo salvo na conta.', salvando: e.faltam ? 'Salvando na conta, faltam ' + nFalta(e.faltam) + '.' : 'Conferindo a conta…', offline: 'Sem internet. ' + (e.faltam ? nFalta(e.faltam) + ' para subir quando ela voltar.' : 'O que for registrado sobe quando ela voltar.'), erro: 'Não consegui falar com a conta agora. ' + (e.faltam ? nFalta(e.faltam) + ' guardados neste aparelho, e o app tenta de novo.' : 'O app tenta de novo sozinho.'), relogar: 'É preciso entrar de novo na conta para continuar salvando.', vazia: 'Conta sem checklist ainda.' }[e.nome] || '';
+  }
+  const cartaoConta = () => '<section class="cartao"><h2>Conta da Gestão A&amp;B</h2>' + (conta() ? '<p><strong>' + esc(conta().email) + '</strong></p><p class="muted" data-conta role="status">' + textoConta() + '</p><p>Abra esta conta em outro aparelho e o checklist aparece igual. Entre só nos aparelhos da cozinha e nos seus: quem tem a senha vê também as suas fichas.</p><div class="acoes"><button class="btn" data-a="conta-agora">Salvar agora</button><button class="btn liso" data-a="conta-sair">Sair da conta neste aparelho</button></div>' : '<p>Hoje os registros ficam só neste aparelho. Entre com a conta e eles ficam salvos, com fotos, e aparecem nos seus outros aparelhos.</p><div class="acoes"><button class="btn pri" data-a="conta-abrir">Entrar na conta</button></div>') + '</section>';
+  function faixaConta() {
+    const f = $('#faixa-conta'), e = NUVEM.estado(), ver = !!conta() && !!C && (e.nome === 'relogar' || (e.faltam > 0 && ['offline', 'erro'].includes(e.nome)));
+    f.hidden = !ver; const h = ver ? textoConta() + (e.nome === 'relogar' ? ' <button type="button" data-a="conta-abrir">Entrar</button>' : '') : ''; if (f.innerHTML !== h) f.innerHTML = h;
+    $$('[data-conta]').forEach(p => { p.textContent = textoConta(); });
+  }
+  function telaEspera() {
+    const c = conta() || { email: '' }, b = (a, t, pri) => '<button type="button" class="btn' + (pri ? ' pri' : '') + '" data-a="' + a + '">' + t + '</button>', fora = b('conta-sair', 'Sair da conta');
+    if (vinda === 'escolher') return '<section class="cartao inicio"><h1>Levar este checklist para a conta?</h1><p>A conta <strong>' + esc(c.email) + '</strong> ainda não tem checklist, e este aparelho já tem um.</p><p>Levando, a equipe, as tarefas, os registros e as fotos ficam salvos na conta. O PIN de cada um continua o mesmo.</p><div class="acoes">' + b('conta-levar', 'Levar para a conta', 1) + b('conta-zero', 'Montar um novo') + '</div><p class="muted">Montando um novo, o deste aparelho continua guardado aqui e volta se você sair da conta.</p></section>';
+    if (vinda === 'falhou') return '<section class="cartao inicio"><h1>Não consegui abrir a conta</h1><p>' + (NUVEM.estado().nome === 'relogar' ? 'A conta <strong>' + esc(c.email) + '</strong> precisa entrar de novo.' : 'Confira a internet. O checklist da conta <strong>' + esc(c.email) + '</strong> ainda não veio para este aparelho.') + '</p><div class="acoes">' + (NUVEM.estado().nome === 'relogar' ? b('conta-abrir', 'Entrar de novo', 1) : b('conta-buscar', 'Tentar de novo', 1)) + fora + '</div></section>';
+    return '<section class="cartao inicio" role="status"><h1>Buscando o checklist da conta</h1><p>' + esc(c.email) + '</p></section>';
+  }
+  const topoInicio = () => EXEMPLO ? '' : conta() ? '<p class="nota conta-ini">Conta <strong>' + esc(conta().email) + '</strong>. O que você montar aqui fica salvo nela. <button type="button" data-a="conta-sair">Sair da conta</button></p>' : '<section class="cartao conta-ini"><h2>Já tem conta na Gestão A&amp;B?</h2><p>Entre com ela. O checklist fica salvo na conta e abre em qualquer aparelho seu.</p><div class="acoes"><button type="button" class="btn pri" data-a="conta-abrir">Entrar na conta</button></div></section>';
+  const telaInicio = () => topoInicio() + '<form class="cartao inicio" data-f="inicio"><h1>Montar o checklist da sua cozinha</h1><p class="sub">Responda isto e as tarefas já saem prontas. Tudo pode ser mudado depois.</p>' + campo('Nome do estabelecimento', inp('empresa', '', 'required maxlength="80"')) + '<div class="duas-c">' + campo('Seu nome', inp('nome', '', 'required maxlength="60"')) + campo('Crie um PIN de 4 números', inp('pin', '', PINX + 'type="password" required')) + '</div><fieldset><legend>O que tem na cozinha?</legend><div class="duas-c">' + campo('Geladeiras', inp('geladeiras', 2, 'type="number" min="0" max="20" required')) + campo('Freezers', inp('freezers', 1, 'type="number" min="0" max="20" required')) + '</div><div class="caixas">' + cx('camara', 'Câmara fria') + cx('pescado', 'Geladeira só de pescados') + cx('sushi', 'Arroz de sushi') + cx('coifa', 'Coifa', 1) + cx('fritadeira', 'Fritadeira', 1) + cx('desmonta', 'Moedor, fatiador ou liquidificador', 1) + cx('gordura', 'Caixa de gordura', 1) + cx('estoque', 'Estoque seco', 1) + '</div></fieldset><p class="nota">' + (conta() ? '' : 'Sem conta, os dados ficam só neste aparelho. ') + 'Use o tablet ou celular que fica na cozinha: a equipe toda registra nele, cada um com o seu PIN.</p><div class="pe"><button class="btn pri">Criar meu checklist</button></div></form>';
 
   /* ---------- desenhar ---------- */
   const SO_GESTOR = ['painel', 'relatorio', 'mais', 'fiscal', 'agenda', 'recados', 'tarefas', 'equipe', 'documentos', 'ajustes'];
@@ -326,16 +351,16 @@
     const el = $('#tela'), nav = $('#abas');
     $('#faixa-exemplo').hidden = !EXEMPLO;
     $('#quem').innerHTML = eu ? '<button data-a="sair"><span>' + esc(eu.nome.split(' ')[0]) + '</span>' + ic('sair') + 'Sair</button>' : '';
-    $('#faixa-privada').hidden = !privada || EXEMPLO;
+    $('#faixa-privada').hidden = !privada || EXEMPLO || !!conta(); faixaConta();
     const entra = n => { el.classList.toggle('entra', telaAntes !== n); telaAntes = n; };
-    if (!C) { nav.hidden = true; entra('#inicio'); el.innerHTML = telaInicio(); return; }
+    if (!C) { nav.hidden = true; entra('#inicio' + vinda); el.innerHTML = vinda ? telaEspera() : telaInicio(); return; }
     if (!eu) { nav.hidden = true; entra('#entrar'); el.innerHTML = telaEntrar(); return; }
     let t = location.hash.slice(1) || 'hoje'; if (!T[t] || (SO_GESTOR.includes(t) && !gestor())) t = 'hoje';
     if (t !== 'hoje') dia = hoje();
     const abas = [['hoje', 'hoje', 'Hoje'], ['lancar', 'mais', 'Lançar']].concat(gestor() ? [['painel', 'painel', 'Painel'], ['relatorio', 'folha', 'Relatórios'], ['mais', 'menu', 'Mais']] : []);
     const atual = ['fiscal', 'agenda', 'recados', 'tarefas', 'equipe', 'documentos', 'ajustes'].includes(t) ? 'mais' : t;
     nav.hidden = false; nav.innerHTML = abas.map(a => '<a href="#' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + ic(a[1]) + a[2] + '</a>').join('');
-    const lembrar = gestor() && !EXEMPLO && REGS.length > 20 && (!C.ultimaCopia || R.entre(C.ultimaCopia, hoje()) >= 7);
+    const lembrar = gestor() && !EXEMPLO && !conta() && REGS.length > 20 && (!C.ultimaCopia || R.entre(C.ultimaCopia, hoje()) >= 7);
     el.innerHTML = (lembrar && t !== 'ajustes' ? '<p class="faixa">Faz mais de 7 dias sem cópia de segurança. <a href="#ajustes">Baixar agora</a></p>' : '') + T[t]();
     entra(t); porFotos(el);
   }
@@ -392,6 +417,26 @@
     fechar() { fila = null; fechar(); }, tutorial: () => tutorial(),
     anotei() { fechar(); tutorial(); },
     rodada() { const l = deAgora(minhas(ocs(hoje()))).l; fila = { i: 0, l: l.map(o => ({ id: o.t.id, slot: o.slot })) }; if (l.length === 1) fila = null; if (l.length === 1) A.fazer({ dataset: { id: l[0].t.id, slot: l[0].slot } }); else seguirFila(); },
+    'conta-abrir'() { if (!conta() && C && !gestor()) return barrado(); abrir(conta() ? 'Entrar de novo na conta' : 'Entrar na conta', formConta()); },
+    async 'conta-agora'() { await NUVEM.sincronizar(); faixaConta(); toast(textoConta()); },
+    'conta-buscar': () => buscarDaConta(),
+    'conta-zero'() { vinda = ''; render(); },
+    async 'conta-levar'() {
+      const d = await BANCO.espiar('checklist-cvs3'), u = conta().uid; if (!d) return A['conta-zero']();
+      await BANCO.trocarTudo(d.config, d.registros, d.fotos); localStorage.setItem('cvs3:levado', u);
+      C = d.config; REGS = d.registros; vinda = ''; render(); toast('Levando para a conta. Pode continuar usando.'); NUVEM.sincronizar();
+    },
+    async 'conta-sair'() {
+      const u = conta().uid;
+      if (C) {
+        await NUVEM.sincronizar(); const n = await NUVEM.pendentes();
+        if (n) return abrir('Ainda não dá para sair', '<p>' + (n === 1 ? 'Falta 1 item' : 'Faltam ' + n + ' itens') + ' para subir para a conta. Conecte à internet, toque em Salvar agora e tente de novo.</p>');
+        if (!confirm('Sair da conta neste aparelho? O checklist continua salvo na conta e volta quando você entrar de novo.')) return;
+      }
+      await NUVEM.sair(); C = null; REGS = []; eu = null; fechar(); await BANCO.apagar('checklist-cvs3-' + u);
+      if (localStorage.getItem('cvs3:levado') === u) { await BANCO.apagar('checklist-cvs3'); localStorage.removeItem('cvs3:levado'); } // já está inteiro na conta
+      location.hash = ''; await comecar();
+    },
     sair() { TOUR.parar(); fila = null; eu = null; dia = hoje(); area = 'todas'; fechar(); location.hash = ''; render(); },
     dia(b) { const d = R.somar(dia, +b.dataset.n); if (d <= hoje()) dia = d; render(); },
     area(b) { area = b.dataset.v; render(); },
@@ -443,10 +488,11 @@
     async copia() {
       const b64 = b => new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = no; l.readAsDataURL(b); });
       const partes = ['{"app":"checklist-cvs3","v":1,"config":' + JSON.stringify(C) + ',"registros":' + JSON.stringify(REGS) + ',"fotos":['];
-      const ids = await BANCO.idsFotos();
-      for (let i = 0; i < ids.length; i++) partes.push((i ? ',' : '') + JSON.stringify({ id: ids[i], d: await b64(await BANCO.foto(ids[i])) }));
+      const ids = [...new Set((await BANCO.idsFotos()).concat(...(conta() ? REGS.map(NUVEM.fotosDe) : [])))], achadas = [];
+      for (const id of ids) { const b = await acharFoto(id); if (b) achadas.push([id, b]); }
+      for (let i = 0; i < achadas.length; i++) partes.push((i ? ',' : '') + JSON.stringify({ id: achadas[i][0], d: await b64(achadas[i][1]) }));
       partes.push(']}'); baixar('copia-checklist-' + hoje() + '.json', new Blob(partes, { type: 'application/json' }));
-      C.ultimaCopia = hoje(); await salvarC(); render(); toast('Cópia baixada. Guarde fora deste aparelho.');
+      C.ultimaCopia = hoje(); await salvarC(); render(); toast(achadas.length < ids.length ? 'Cópia baixada, mas faltaram ' + (ids.length - achadas.length) + ' fotos. Tente de novo com internet.' : 'Cópia baixada. Guarde fora deste aparelho.');
     },
     async 'resumo-dia'() {
       const l = ocs(hoje()), s = R.resumo(l), n = e => l.filter(o => o.estado === e).map(o => '- ' + o.t.nome + (o.reg && o.reg.valor != null ? ': ' + R.graus(o.reg.valor) : '') + (o.slot ? ' (até ' + o.slot + ')' : ''));
@@ -516,6 +562,12 @@
       if (Date.now() < t.ate) return erro(f, 'Muitas tentativas. Espere ' + Math.ceil((t.ate - Date.now()) / 1000) + ' segundos.');
       if (!await pinCerto(p, tx(f, 'pin'))) { if (++t.n >= 5) { t.n = 0; t.ate = Date.now() + 3e4; } f.elements.pin.value = ''; f.elements.pin.focus(); return erro(f, 'PIN errado. Tente de novo.'); }
       t.n = 0; if (eu) location.hash = 'hoje'; eu = p; livresAberto = false; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial()) tutorial();
+    },
+    async 'conta-entrar'(f) {
+      if (!conta() && C && !gestor()) return barrado(); const b = $('.btn.pri', f); b.disabled = true; let nova;
+      try { nova = await NUVEM.entrar(tx(f, 'email').toLowerCase(), f.elements.senha.value); } catch (x) { return erro(f, x.message); } finally { b.disabled = false; }
+      f.elements.senha.value = ''; fechar(); if (!nova && C) { await NUVEM.sincronizar(); return toast(textoConta()); }
+      location.hash = ''; await comecar(true);
     },
     async recuperar(f) {
       const p = pessoa(f.dataset.id), t = tentativas.cod = tentativas.cod || { ate: 0 };
@@ -651,7 +703,7 @@
       { alvo: '.folha', t: 'O painel do gestor', p: 'As temperaturas da semana numa folha só. Vermelho passou do limite; traço é horário sem registro.', antes: () => ir('painel') },
       { alvo: '.duas .cartao', t: 'Correções em aberto', p: 'O que saiu do padrão fica aqui até resolver. Toque em um para passar a alguém, com prazo.', antes: () => ir('painel') },
       { alvo: '#tela > .lista', t: 'Se a fiscalização chegar', p: 'Veja o que está em dia e o que falta. O relatório sai pronto para mostrar ou salvar em PDF.', antes: () => ir('fiscal') },
-      { alvo: '.lancar-grade', t: 'Do seu jeito', p: 'Em Mais ficam agenda, recados, tarefas, equipe, documentos e a cópia de segurança. Baixe a cópia toda semana.', antes: () => ir('mais') }
+      { alvo: '.lancar-grade', t: 'Do seu jeito', p: 'Em Mais ficam agenda, recados, tarefas, equipe e documentos. Em Ajustes você entra na conta da Gestão A&B, para tudo ficar salvo fora deste aparelho.', antes: () => ir('mais') }
     ] : [], [EXEMPLO ? { t: 'Agora é com você', p: 'Mexa à vontade no exemplo. Quando quiser, monte o da sua cozinha.', botoes: [['Explorar o exemplo', () => ir('hoje')], ['Montar o meu', () => { location.href = 'app.html'; }]], antes: () => ir('hoje') }
       : g ? { t: 'Falta pouco', p: 'Acerte a data das limpezas mensais e da caixa d’água, e cadastre a equipe: cada um com o seu PIN e as suas tarefas.', botoes: [['Acertar as tarefas', () => ir('tarefas')], ['Cadastrar a equipe', () => ir('equipe')]], antes: () => ir('mais') }
         : { t: 'Pronto', p: 'Terminou de usar? Toque em Sair para o próximo entrar com o PIN dele.', antes: () => ir('hoje') }]);
@@ -661,10 +713,10 @@
   /* ---------- quem pode o quê ----------
      O funcionário só faz o que está nestas listas. Qualquer outra ação, inclusive uma criada depois, é só do gestor. */
   const DA_EQUIPE = {
-    A: ['fechar', 'sair', 'tutorial', 'area', 'ver', 'li', 'sinal', 'rodada', 'fazer', 'nao-feito', 'lancar', 'sessao', 'encerrar', 'baixa', 'imp-etq', 'resolver'],
-    F: ['fazer', 'naofeito', 'etiqueta', 'recebimento', 'amostra', 'nova-sessao', 'leitura', 'encerrar', 'resolver']
+    A: ['conta-abrir', 'fechar', 'sair', 'tutorial', 'area', 'ver', 'li', 'sinal', 'rodada', 'fazer', 'nao-feito', 'lancar', 'sessao', 'encerrar', 'baixa', 'imp-etq', 'resolver'],
+    F: ['conta-entrar', 'fazer', 'naofeito', 'etiqueta', 'recebimento', 'amostra', 'nova-sessao', 'leitura', 'encerrar', 'resolver']
   };
-  const SEM_LOGIN = { A: ['fechar', 'entrar', 'esqueci'], F: ['entrar', 'recuperar'] };
+  const SEM_LOGIN = { A: ['conta-abrir', 'fechar', 'entrar', 'esqueci'], F: ['conta-entrar', 'entrar', 'recuperar'] };
   function pode(tipo, nome, el) {
     if (!C || gestor()) return true;
     if (!eu) return SEM_LOGIN[tipo].includes(nome);
@@ -715,21 +767,57 @@
     const idOk = o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id), dt = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
     if (x.app !== 'checklist-cvs3' || !x.config || !Array.isArray(x.config.pessoas) || !x.config.pessoas.some(p => p.gestor && !p.saiu && p.pin) || !Array.isArray(x.config.tarefas) || !Array.isArray(x.config.documentos) || !Array.isArray(x.registros) || !Array.isArray(x.fotos)) throw new Error('formato');
     if (![...x.config.pessoas, ...x.config.tarefas, ...x.config.documentos, ...x.registros, ...x.fotos].every(idOk) || !x.registros.every(r => dt(r.dia) && !isNaN(Date.parse(r.em)) && (r.valor == null || typeof r.valor === 'number') && (r.tipo !== 'sessao' || (Array.isArray(r.leituras) && r.leituras.length && r.leituras.every(l => typeof l.temp === 'number'))) && (r.tipo !== 'etiqueta' || !isNaN(Date.parse(r.validade))) && (r.itens == null || (Array.isArray(r.itens) && r.itens.every(i => i && typeof i.t === 'string')))) || !x.config.tarefas.every(t => dt(t.desde) && (!t.uma || (dt(t.uma) && t.horarios && t.horarios.length)) && (t.itens == null || (Array.isArray(t.itens) && t.itens.every(i => typeof i === 'string'))) && (t.cada ? typeof t.cada === 'number' : Array.isArray(t.dias) && Array.isArray(t.horarios) && t.horarios.every(h => /^\d\d:\d\d$/.test(h)))) || !(x.config.recados == null || (Array.isArray(x.config.recados) && x.config.recados.every(r => idOk(r) && typeof r.txt === 'string' && !isNaN(Date.parse(r.em)) && Array.isArray(r.lidos)))) || !x.registros.every(r => !r.plano || dt(r.plano.prazo)) || !x.fotos.every(f => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f.d))) throw new Error('conteúdo');
-    if (!confirm('Trocar tudo o que está neste aparelho pela cópia de "' + x.config.empresa + '", com ' + x.registros.length + ' registros? O que está aqui agora será apagado.')) return;
+    if (!confirm(conta() ? 'Trocar o checklist da conta ' + conta().email + ' pela cópia de "' + x.config.empresa + '", com ' + x.registros.length + ' registros? Equipe, tarefas e ajustes mudam em todos os aparelhos da conta. Os registros que já estão nela continuam.' : 'Trocar tudo o que está neste aparelho pela cópia de "' + x.config.empresa + '", com ' + x.registros.length + ' registros? O que está aqui agora será apagado.')) return;
     const fotos = x.fotos.map(f => { const b = atob(f.d.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { id: f.id, blob: new Blob([u], { type: 'image/jpeg' }) }; });
-    await BANCO.trocarTudo(x.config, x.registros, fotos); C = x.config; REGS = x.registros; A.sair(); toast('Cópia restaurada. Entre com o seu PIN.');
+    if (conta()) await NUVEM.trazerDeNovo();
+    await BANCO.trocarTudo(x.config, x.registros, fotos); C = x.config; REGS = x.registros; NUVEM.agendar(300); A.sair(); toast('Cópia restaurada. Entre com o seu PIN.');
   }
   /* aparelho compartilhado: 10 minutos parado, sai sozinho */
   let ultimo = Date.now(); ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { ultimo = Date.now(); }, true));
   setInterval(() => { if (C && !eu && !dlg.open) return render(); if (!eu) return; if (Date.now() - ultimo > 6e5) return A.sair(); if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && ['', '#hoje', '#painel'].includes(location.hash)) render(); }, 6e4);
 
+  /* o que a conta traz entra sem trocar os objetos de lugar: quem está no meio de uma ação continua com o certo na mão */
+  function porNoLugar(o, n, fica) {
+    Object.keys(o).forEach(k => { if (!(k in n) && !(fica || []).includes(k)) delete o[k]; });
+    Object.keys(n).forEach(k => {
+      const v = n[k], l = o[k]; if (v === l) return;
+      o[k] = Array.isArray(v) && Array.isArray(l) && v.every(x => x && x.id) ? v.map(x => { const a = l.find(y => y && y.id === x.id); if (!a || a === x) return x; porNoLugar(a, x); return a; }) : v;
+    });
+  }
+  const LIVRES = ['', '#hoje', '#lancar', '#painel', '#mais', '#fiscal', '#agenda', '#tarefas', '#equipe', '#documentos'];
+  const chegou = () => { if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && (!eu || LIVRES.includes(location.hash))) render(); };
+  if (!EXEMPLO) NUVEM.ligar({
+    config: () => C, registros: () => REGS, estado: faixaConta,
+    async trazerConfig(n, marcas, fica) {
+      const antes = C && R.canon(C); if (C) porNoLugar(C, n, fica); else C = n;
+      vinda = ''; const e = eu && pessoa(eu.id); await BANCO.daConta({ config: C, marcas });
+      if (eu && (!e || e.saiu)) return A.sair(); if (eu) eu = e; if (antes !== R.canon(C)) chegou();
+    },
+    async trazerRegistros(l, marcas) {
+      l.forEach(r => { const i = REGS.findIndex(x => x.id === r.id); if (i < 0) REGS.push(r); else REGS[i] = r; });
+      await BANCO.daConta({ regs: l, marcas }); if (l.length) chegou();
+    }
+  });
+  async function buscarDaConta(nova) {
+    if (!C) { vinda = 'trazendo'; render(); }
+    await NUVEM.sincronizar(); if (!conta()) return;
+    if (!C) { vinda = NUVEM.estado().nome !== 'vazia' ? 'falhou' : await BANCO.espiar('checklist-cvs3').catch(() => null) ? 'escolher' : ''; render(); }
+    else if (nova && localStorage.getItem('cvs3:levado') !== conta().uid && await BANCO.espiar('checklist-cvs3').catch(() => null)) toast('Aberto o checklist da conta. O que estava só neste aparelho continua guardado e volta se você sair da conta.');
+    faixaConta();
+  }
+  async function comecar(nova) {
+    eu = null; vinda = ''; await BANCO.abrir(NUVEM.banco()); C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : [];
+    if (conta()) { await NUVEM.aoAbrir(); if (!C) vinda = 'trazendo'; }
+    render(); if (conta()) buscarDaConta(nova).catch(falhou);
+  }
+
   (async () => {
     try {
-      await BANCO.abrir(EXEMPLO ? 'checklist-cvs3-exemplo' : 'checklist-cvs3');
-      C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : [];
+      if (EXEMPLO) { await BANCO.abrir('checklist-cvs3-exemplo'); C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : []; }
       if (EXEMPLO && (!C || C.feitoEm !== hoje() || C.ex !== 6)) { const x = await criarExemplo(hash); await BANCO.trocarTudo(x.config, x.registros, []); C = x.config; REGS = x.registros; }
-      render(); vigiar(); acesa();
-      BANCO.recusaBlob().then(x => { privada = x; $('#faixa-privada').hidden = !x || EXEMPLO; });
+      if (EXEMPLO) render(); else await comecar();
+      vigiar(); acesa();
+      BANCO.recusaBlob().then(x => { privada = x; $('#faixa-privada').hidden = !x || EXEMPLO || !!conta(); });
     } catch (e) { console.error(e); $('#tela').innerHTML = '<p class="vazio">Este navegador não deixou guardar dados. Saia da janela anônima ou use o Chrome ou o Safari atualizado.</p>'; }
   })();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

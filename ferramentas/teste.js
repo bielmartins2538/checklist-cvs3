@@ -59,3 +59,23 @@ a.ok(R.livre(q1, G)); a.ok(R.livre(q3, G)); a.ok(!R.livre(q2, G)); a.ok(R.ehDe(q
 R.darTarefa(q1, G[0]); a.deepEqual(q1.pessoas, ['f']); a.ok(!R.livre(q1, G)); a.ok(!R.ehDe(q1, G[1])); a.equal(R.quemFaz(q1, G), 'Rafael');
 R.darTarefa(q2, G[0]); a.equal(R.quemFaz(q2, G), 'Cozinha e Rafael'); R.tirarTarefa(q2, G[1], G); a.deepEqual([q2.funcao, q2.pessoas], ['', ['f', 'c2']]); a.equal(R.quemFaz(q2, G), 'Rafael e Bia'); a.equal(R.quemFaz(q3, G), 'Qualquer pessoa');
 console.log('Tudo certo');
+// juntar aparelho e conta
+{
+  const J = R.juntar3, P = (id, x) => Object.assign({ id }, x), cp = x => JSON.parse(JSON.stringify(x));
+  a.equal(R.canon({ b: 1, a: [2, { d: undefined, c: 3 }] }), R.canon({ a: [2, { c: 3 }], b: 1 }));
+  const b = { empresa: 'A', pessoas: [P('1', { nome: 'Ana', pin: 'x' }), P('2', { nome: 'Beto' })], recados: [P('m', { lidos: [] })], tarefas: [P('t', { nome: 'G', horarios: ['10:00'] })] };
+  const x = cp(b), y = cp(b);
+  x.empresa = 'Nova'; x.pessoas[0].nome = 'Ana Lima'; x.pessoas.push(P('3', { nome: 'Caio' })); x.recados[0].lidos.push(P('1', { em: 'a' })); x.tarefas[0].horarios = ['11:00'];
+  y.pessoas[0].pin = 'y'; y.pessoas.push(P('4', { nome: 'Duda' })); y.pessoas.splice(1, 1); y.recados[0].lidos.push(P('2', { em: 'b' }));
+  for (const j of [J(b, x, y), J(b, y, x)]) {
+    a.equal(j.empresa, 'Nova'); a.deepEqual(j.pessoas.map(p => p.id).sort(), ['1', '3', '4']); a.deepEqual([j.pessoas.find(p => p.id === '1').nome, j.pessoas.find(p => p.id === '1').pin], ['Ana Lima', 'y']);
+    a.deepEqual(j.recados[0].lidos.map(l => l.id).sort(), ['1', '2']); a.deepEqual(j.tarefas[0].horarios, ['11:00']);
+  }
+  a.equal(J(b, cp(b), y), y); const z = cp(b); a.equal(J(b, z, cp(b)), z); // só um lado mudou
+  const m = cp(b); m.pessoas[1].funcao = 'Bar'; a.ok(J(b, m, y).pessoas.some(p => p.id === '2')); // apagado lá, mexido aqui: fica
+  a.equal(J({ k: 1 }, { k: 2 }, { k: 3 }).k, 2); a.ok(!('k' in J({ k: 1, z: 0 }, { z: 1 }, { k: 1, z: 0 })));
+  const r = { id: 'r', nome: 'G', leituras: [{ em: '1', temp: 5 }] }, ra = Object.assign({}, r, { anulado: { em: '5' }, leituras: [{ em: '1', temp: 5 }, { em: '3', temp: 6 }] }), rb = Object.assign({}, r, { conf: { em: '4', ok: true }, leituras: [{ em: '1', temp: 5 }, { em: '2', temp: 7 }] });
+  a.equal(R.canon(R.juntarRegistro(ra, rb)), R.canon(R.juntarRegistro(rb, ra))); a.deepEqual(R.juntarRegistro(ra, rb).leituras.map(l => l.em), ['1', '2', '3']); a.ok(R.juntarRegistro(ra, rb).anulado && R.juntarRegistro(ra, rb).conf);
+  a.equal(R.juntarRegistro({ id: 'r', conf: { em: '1', ok: true } }, { id: 'r', conf: { em: '2', ok: false } }).conf.ok, false); a.ok(!('conf' in R.juntarRegistro(r, r)));
+}
+console.log('Junção certa');

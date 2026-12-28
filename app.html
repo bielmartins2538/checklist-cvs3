@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://mcpdhiulbminfylyyutk.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#03264C">
   <link rel="icon" href="assets/img/logo-64.png">
@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/app.css?v=7">
+  <link rel="stylesheet" href="assets/css/app.css?v=8">
   <title>Checklist CVS 3 | Gestão A&amp;B</title>
 </head>
 <body class="app">
@@ -22,18 +22,20 @@
     <div id="quem"></div>
   </div></header>
   <p id="faixa-exemplo" class="faixa" hidden>Restaurante de exemplo. O que você registrar aqui some amanhã. <a href="app.html">Montar o meu</a></p>
-  <p id="faixa-privada" class="faixa privada" hidden><strong>Você está em uma aba privada.</strong> Quando ela fechar, tudo o que foi registrado some. Abra este endereço em uma aba normal.</p>
+  <p id="faixa-privada" class="faixa privada" hidden><strong>Você está em uma aba privada.</strong> Quando ela fechar, tudo o que foi registrado some. Entre na sua conta ou abra este endereço em uma aba normal.</p>
+  <p id="faixa-conta" class="faixa privada" role="status" hidden></p>
   <main id="tela" tabindex="-1"></main>
   <dialog id="janela" aria-labelledby="jan-t"></dialog>
   <dialog id="tour" aria-labelledby="tour-t"><div class="tour-luz"></div><div class="tour-balao"></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <div id="impressao" class="papel" aria-hidden="true"></div>
-  <script src="assets/js/regras.js?v=7"></script>
-  <script src="assets/js/modelo.js?v=7"></script>
-  <script src="assets/js/banco.js?v=7"></script>
-  <script src="assets/js/icones.js?v=7"></script>
-  <script src="assets/js/exemplo.js?v=7"></script>
-  <script src="assets/js/tutorial.js?v=7"></script>
-  <script src="assets/js/app.js?v=7"></script>
+  <script src="assets/js/regras.js?v=8"></script>
+  <script src="assets/js/modelo.js?v=8"></script>
+  <script src="assets/js/banco.js?v=8"></script>
+  <script src="assets/js/nuvem.js?v=8"></script>
+  <script src="assets/js/icones.js?v=8"></script>
+  <script src="assets/js/exemplo.js?v=8"></script>
+  <script src="assets/js/tutorial.js?v=8"></script>
+  <script src="assets/js/app.js?v=8"></script>
 </body>
 </html>
