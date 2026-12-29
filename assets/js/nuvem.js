@@ -1,4 +1,4 @@
-/* Conta da Gestão A&B: leva o checklist do aparelho para a conta e traz o dos outros aparelhos.
+/* Conta da Soluções A&B: leva o checklist do aparelho para a conta e traz o dos outros aparelhos.
  * O app grava sempre primeiro no aparelho e funciona sem internet; aqui só se copia nos dois sentidos.
  * Tabelas e regras de acesso: banco/checklist.sql. Cada conta tem o seu banco também no aparelho (checklist-cvs3-<id>). */
 (function () {

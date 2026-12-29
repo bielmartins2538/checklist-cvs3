@@ -1,4 +1,4 @@
-/* Checklist CVS 3, Gestão A&B.
+/* Checklist CVS 3, Soluções A&B.
  * Direção: a porta de inox da geladeira, com o mostrador e a folha de controle presa por ímã.
  * Assinatura: o mostrador escuro de temperatura (.temp-in), igual no site e no app.
  * Vermelho só para o que está fora do padrão. Sem gradiente, sem emoji. */
@@ -170,3 +170,7 @@ dialog { width: min(560px, 100%); max-height: 92dvh; border: 0; border-radius: 1
 .livres, .quem-t { margin-top: 32px; border: 1px solid var(--linha); border-radius: 12px; background: #fff; padding: 4px 16px; } .quem-t { margin-top: 20px; } .livres[open], .quem-t[open] { padding-bottom: 16px; }
 .livres summary, .quem-t summary { min-height: 48px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; } .livres summary::before, .quem-t summary::before { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); flex: none; } .livres[open] summary::before, .quem-t[open] summary::before { transform: rotate(45deg); } .livres summary span, .quem-t summary span { color: var(--tinta-3); font-weight: 500; } .livres .lista { margin-top: 12px; }
 .quem { margin-top: 16px; } .quem legend { font: 600 15px/1.3 var(--texto); } .quem .caixa { min-height: 48px; } .nota.aten { background: var(--aviso-50); color: var(--aviso); }
+
+.com-exc { display: flex; align-items: center; } .com-exc > .item { flex: 1; min-width: 0; padding-right: 8px; } .btn-icone.exc { flex: none; margin-right: 8px; color: var(--verm); }
+.dica-foto { display: block; margin-top: 4px; color: var(--tinta-2); font-size: 13px; } .fecho p a { color: inherit; }
+@media (max-width: 640px) { .com-exc > .item:has(.selos) { flex-wrap: wrap; } .com-exc > .item:has(.selos) .it-txt { flex: 1 1 60%; } .com-exc .selos { flex: 1 1 100%; max-width: none; display: flex; flex-flow: row wrap; justify-content: flex-start; gap: 4px 12px; padding-left: 48px; } }

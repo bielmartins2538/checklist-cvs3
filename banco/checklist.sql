@@ -1,4 +1,4 @@
--- Checklist CVS 3 · tabelas no mesmo projeto Supabase das contas da Gestão A & B.
+-- Checklist CVS 3 · tabelas no mesmo projeto Supabase das contas da Soluções A & B.
 -- Cada conta só enxerga e grava os próprios dados. Pode ser rodado mais de uma vez.
 
 create table if not exists public.checklist_config (
