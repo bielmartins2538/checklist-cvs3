@@ -1,6 +1,6 @@
 /* Conta da Soluções A&B: leva o checklist do aparelho para a conta e traz o dos outros aparelhos.
  * O app grava sempre primeiro no aparelho e funciona sem internet; aqui só se copia nos dois sentidos.
- * Tabelas e regras de acesso: banco/checklist.sql. Cada conta tem o seu banco também no aparelho (checklist-cvs3-<id>). */
+ * Tabelas e regras de acesso: banco/checklist.sql. O banco guarda tudo criptografado e só responde por funções (supabase/criptografia.sql, no site). Cada conta tem o seu banco também no aparelho (checklist-cvs3-<id>). */
 (function () {
   'use strict';
   const URL_ = 'https://mcpdhiulbminfylyyutk.supabase.co', CHAVE = 'sb_publishable_p8qVVGkykLj0-jb9IUQdlQ_Sh_yLft_'; // chave pública: quem protege são as regras do banco
@@ -53,8 +53,8 @@
 
   async function config(vale) {
     for (let i = 0; i < 5; i++) {
-      const base = mem.base, topo = certo(await sb.from('checklist_config').select('atualizado_em').eq('user_id', conta.uid).maybeSingle().retry(false));
-      const la = topo && (!base || base.em !== topo.atualizado_em) ? certo(await sb.from('checklist_config').select('dados, atualizado_em').eq('user_id', conta.uid).maybeSingle().retry(false)) : null;
+      const base = mem.base, topo = certo(await sb.rpc('checklist_config_ler', { p_tendo: base ? base.em : null }))[0];
+      const la = topo && topo.dados ? topo : null; // sem dados: é a mesma versão que este aparelho já tem
       if (!vale()) return false;
       if (la) {
         // daqui até trocar no app não há espera: nada que a pessoa grave no meio se perde
@@ -66,10 +66,9 @@
       const c = app.config(); if (!c) return true;
       const b = mem.base, envio = JSON.parse(JSON.stringify(deTodos(c)));
       if (b && R.canon(b.dados) === R.canon(envio)) return true;
-      const q = b ? sb.from('checklist_config').update({ dados: envio }).eq('user_id', conta.uid).eq('atualizado_em', b.em) : sb.from('checklist_config').insert({ user_id: conta.uid, dados: envio });
-      const r = await q.select('atualizado_em'); if (r.error && r.error.code !== '23505') throw r.error;
+      const em = certo(await sb.rpc('checklist_config_gravar', { p_dados: envio, p_base: b ? b.em : null }));
       if (!vale()) return false;
-      if (!r.error && r.data.length) { mem.base = { dados: envio, em: r.data[0].atualizado_em }; await BANCO.daConta({ marcas: { config: mem.base } }); return true; }
+      if (em) { mem.base = { dados: envio, em }; await BANCO.daConta({ marcas: { config: mem.base } }); return true; }
       // outro aparelho gravou antes: volta, junta e tenta de novo
     }
     throw new Error('A configuração mudou em outro aparelho várias vezes seguidas.');
@@ -79,9 +78,7 @@
     const feitas = await BANCO.marcas('r:'), cursor = mem.cursor;
     let em = cursor ? new Date(Date.parse(cursor) - 12e4).toISOString() : null, id = '', ultimo = cursor; // volta 2 min: gravações que terminaram fora de ordem
     for (;;) {
-      let q = sb.from('checklist_registros').select('id, dados, atualizado_em').eq('user_id', conta.uid).order('atualizado_em').order('id').limit(PAGINA).retry(false); // quem tenta de novo é a próxima rodada
-      if (id) q = q.or('atualizado_em.gt."' + em + '",and(atualizado_em.eq."' + em + '",id.gt."' + id + '")'); else if (em) q = q.gte('atualizado_em', em);
-      const l = certo(await q); if (!vale()) return false;
+      const l = certo(await sb.rpc('checklist_registros_ler', { p_em: em, p_id: id || null, p_limite: PAGINA })); if (!vale()) return false;
       const aqui = new Map(app.registros().map(r => [r.id, r])), novos = [], marcas = {};
       l.forEach(x => {
         const m = marca(x.dados), a = aqui.get(x.id); marcas['r:' + x.id] = m; if (!ultimo || Date.parse(x.atualizado_em) > Date.parse(ultimo)) ultimo = x.atualizado_em;
@@ -98,7 +95,7 @@
     const subir = app.registros().filter(r => feitas.get(r.id) !== marca(r)); mudar(subir.length ? 'salvando' : estado, subir.length);
     for (let i = 0; i < subir.length; i += 200) {
       const l = subir.slice(i, i + 200).map(r => ({ r, d: JSON.parse(JSON.stringify(r)) }));
-      certo(await sb.from('checklist_registros').upsert(l.map(x => ({ user_id: conta.uid, id: x.r.id, dados: x.d })), { onConflict: 'user_id,id' })); if (!vale()) return false;
+      certo(await sb.rpc('checklist_registros_gravar', { p_lista: l.map(x => ({ id: x.r.id, dados: x.d })) })); if (!vale()) return false;
       await BANCO.daConta({ marcas: Object.fromEntries(l.map(x => ['r:' + x.r.id, marca(x.r)])) }); mudar('salvando', Math.max(0, subir.length - i - 200));
     }
     return true;

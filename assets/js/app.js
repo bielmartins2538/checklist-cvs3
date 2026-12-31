@@ -42,8 +42,15 @@
     const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
     return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
   }
-  async function porPin(p, pin) { p.sal = novoId('s'); p.pin = await hash(p.sal + pin); }
-  const pinCerto = async (p, pin) => p.pin === await hash(p.sal + pin);
+  /* PIN e código não ficam escritos em lugar nenhum: guarda-se o resultado de uma conta demorada (PBKDF2), para atrasar quem tentar adivinhar */
+  async function forte(txt, sal) {
+    const e = x => new TextEncoder().encode(x), k = await crypto.subtle.importKey('raw', e(txt), 'PBKDF2', false, ['deriveBits']);
+    const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e('cvs3:' + sal), iterations: 310000 }, k, 256);
+    return 'p2:' + Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  const confere = async (guardado, sal, txt) => !!guardado && guardado === (/^p2:/.test(guardado) ? await forte(txt, sal) : await hash(sal + txt)); // sem "p2:" é o jeito antigo
+  async function porPin(p, pin) { p.sal = novoId('s'); p.pin = await forte(pin, p.sal); }
+  const pinCerto = (p, pin) => confere(p.pin, p.sal, pin);
 
   let tToast;
   function toast(m) {
@@ -546,7 +553,13 @@
     fechar(); recem = r.id; render(); recem = null; if (navigator.vibrate) navigator.vibrate(r.ok === false ? [40, 60, 40] : 25);
     if (fila && r.tipo === 'tarefa') { fila.i++; if (fila.l[fila.i]) { toast('Registrado. Próxima.'); return seguirFila(); } return seguirFila(); }
     toast(r.ok === false ? 'Registrado. Está nas correções do gestor.' : 'Registrado às ' + R.hora(r.em) + '.'); };
-  const tentativas = {};
+  /* erros de PIN seguidos: a espera dobra a cada 5 (até 5 minutos) e continua valendo se a página for recarregada */
+  const TENTOU = 'cvs3:tentativas';
+  const lerTentou = () => { try { const x = JSON.parse(localStorage.getItem(TENTOU)); return x && typeof x === 'object' ? x : {}; } catch (e) { return {}; } };
+  const gravaTentou = (id, t) => { const x = lerTentou(); if (t) x[id] = t; else delete x[id]; try { localStorage.setItem(TENTOU, JSON.stringify(x)); } catch (e) { /* sem espaço */ } };
+  const presoAte = id => { const t = lerTentou()[id], f = t && t.ate ? Math.min(t.ate - Date.now(), 3e5) : 0; return f > 0 ? f : 0; }; // relógio mexido não prende ninguém por mais de 5 minutos
+  const errou = id => { const t = lerTentou()[id] || { n: 0 }; t.n++; if (t.n % 5 === 0) t.ate = Date.now() + Math.min(3e5, 3e4 * 2 ** (t.n / 5 - 1)); gravaTentou(id, t); };
+  const textoEspera = ms => 'Muitas tentativas. Espere ' + (ms > 6e4 ? Math.ceil(ms / 6e4) + ' minutos.' : Math.ceil(ms / 1000) + ' segundos.');
   const F = {
     async inicio(f) {
       const n = k => Math.max(0, Math.min(20, parseInt(f.elements[k].value, 10) || 0)), on = k => f.elements[k].checked, h = hoje();
@@ -554,16 +567,18 @@
       const cod = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join('');
       const ter = { geladeiras: n('geladeiras'), freezers: n('freezers') }; ['camara', 'pescado', 'coifa', 'fritadeira', 'desmonta', 'gordura', 'estoque'].forEach(k => { ter[k] = on(k); });
       const sal = novoId('s');
-      C = { v: 1, empresa: tx(f, 'empresa'), endereco: '', responsavel: '', pessoas: [p], tarefas: MODELO.tarefas(ter).map(t => Object.assign(t, { id: novoId('t'), desde: h, criadaEm: agora().toISOString(), versoes: [] }, t.cada ? { inicio: R.somar(h, 7) } : {})), documentos: MODELO.DOCUMENTOS.concat(on('sushi') ? [MODELO.DOC_SUSHI] : []).map(d => ({ id: novoId('d'), nome: d[0], norma: d[1] })), codSal: sal, cod: await hash(sal + cod) };
+      C = { v: 1, empresa: tx(f, 'empresa'), endereco: '', responsavel: '', pessoas: [p], tarefas: MODELO.tarefas(ter).map(t => Object.assign(t, { id: novoId('t'), desde: h, criadaEm: agora().toISOString(), versoes: [] }, t.cada ? { inicio: R.somar(h, 7) } : {})), documentos: MODELO.DOCUMENTOS.concat(on('sushi') ? [MODELO.DOC_SUSHI] : []).map(d => ({ id: novoId('d'), nome: d[0], norma: d[1] })), codSal: sal, cod: await forte(cod, sal) };
       await salvarC(); eu = p; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       location.hash = 'tarefas'; render();
       abrir('Anote este código', '<p>Se você esquecer o PIN, só este código deixa criar outro. Ele não aparece de novo.</p><p class="codigo">' + cod + '</p><p>As tarefas mensais e semestrais começam daqui a 7 dias. Abra cada uma e acerte a data de verdade, principalmente a da caixa d’água.</p><div class="jan-pe"><button class="btn pri" data-a="anotei">Já anotei</button></div>');
     },
     async entrar(f) {
-      const p = pessoa(f.dataset.id), t = tentativas[p.id] = tentativas[p.id] || { n: 0, ate: 0 };
-      if (Date.now() < t.ate) return erro(f, 'Muitas tentativas. Espere ' + Math.ceil((t.ate - Date.now()) / 1000) + ' segundos.');
-      if (!await pinCerto(p, tx(f, 'pin'))) { if (++t.n >= 5) { t.n = 0; t.ate = Date.now() + 3e4; } f.elements.pin.value = ''; f.elements.pin.focus(); return erro(f, 'PIN errado. Tente de novo.'); }
-      t.n = 0; if (eu) location.hash = 'hoje'; eu = p; livresAberto = false; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial()) tutorial();
+      const p = pessoa(f.dataset.id), pin = tx(f, 'pin'), falta = presoAte(p.id); if (f.dataset.vendo) return;
+      if (falta) return erro(f, textoEspera(falta));
+      f.dataset.vendo = '1'; const certo = await pinCerto(p, pin).finally(() => { delete f.dataset.vendo; });
+      if (!certo) { errou(p.id); f.elements.pin.value = ''; f.elements.pin.focus(); return erro(f, 'PIN errado. Tente de novo.'); }
+      gravaTentou(p.id, null); if (!/^p2:/.test(p.pin) && !EXEMPLO) { p.pin = await forte(pin, p.sal); await salvarC(); } // PIN do jeito antigo: troca sozinho, com o mesmo sal, para dois aparelhos chegarem ao mesmo resultado
+      if (eu) location.hash = 'hoje'; eu = p; livresAberto = false; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial()) tutorial();
     },
     async 'conta-entrar'(f) {
       if (!conta() && C && !gestor()) return barrado(); const b = $('.btn.pri', f); b.disabled = true; let nova;
@@ -572,9 +587,9 @@
       location.hash = ''; await comecar(true);
     },
     async recuperar(f) {
-      const p = pessoa(f.dataset.id), t = tentativas.cod = tentativas.cod || { ate: 0 };
-      if (Date.now() < t.ate) return erro(f, 'Espere alguns segundos e tente de novo.');
-      if (!C.cod || await hash(C.codSal + tx(f, 'codigo').toUpperCase()) !== C.cod) { t.ate = Date.now() + 5e3; return erro(f, 'Código errado.'); }
+      const p = pessoa(f.dataset.id), falta = presoAte('codigo'); if (falta) return erro(f, textoEspera(falta));
+      if (!await confere(C.cod, C.codSal, tx(f, 'codigo').toUpperCase())) { errou('codigo'); return erro(f, 'Código errado.'); }
+      gravaTentou('codigo', null); gravaTentou(p.id, null);
       await porPin(p, tx(f, 'pin')); await salvarC(); fechar(); toast('PIN trocado. Entre com o novo.');
     },
     async fazer(f) {
@@ -772,6 +787,7 @@
     if (!confirm(conta() ? 'Trocar o checklist da conta ' + conta().email + ' pela cópia de "' + x.config.empresa + '", com ' + x.registros.length + ' registros? Equipe, tarefas e ajustes mudam em todos os aparelhos da conta. Os registros que já estão nela continuam.' : 'Trocar tudo o que está neste aparelho pela cópia de "' + x.config.empresa + '", com ' + x.registros.length + ' registros? O que está aqui agora será apagado.')) return;
     const fotos = x.fotos.map(f => { const b = atob(f.d.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { id: f.id, blob: new Blob([u], { type: 'image/jpeg' }) }; });
     if (conta()) await NUVEM.trazerDeNovo();
+    R.semHtml(x.config, ''); R.semHtml(x.registros, '');
     await BANCO.trocarTudo(x.config, x.registros, fotos); C = x.config; REGS = x.registros; NUVEM.agendar(300); A.sair(); toast('Cópia restaurada. Entre com o seu PIN.');
   }
   /* aparelho compartilhado: 10 minutos parado, sai sozinho */
@@ -791,11 +807,13 @@
   if (!EXEMPLO) NUVEM.ligar({
     config: () => C, registros: () => REGS, estado: faixaConta,
     async trazerConfig(n, marcas, fica) {
+      R.semHtml(n, '');
       const antes = C && R.canon(C); if (C) porNoLugar(C, n, fica); else C = n;
       vinda = ''; const e = eu && pessoa(eu.id); await BANCO.daConta({ config: C, marcas });
       if (eu && (!e || e.saiu)) return A.sair(); if (eu) eu = e; if (antes !== R.canon(C)) chegou();
     },
     async trazerRegistros(l, marcas) {
+      R.semHtml(l, '');
       l.forEach(r => { const i = REGS.findIndex(x => x.id === r.id); if (i < 0) REGS.push(r); else REGS[i] = r; });
       await BANCO.daConta({ regs: l, marcas }); if (l.length) chegou();
     }
@@ -808,14 +826,14 @@
     faixaConta();
   }
   async function comecar(nova) {
-    eu = null; vinda = ''; await BANCO.abrir(NUVEM.banco()); C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : [];
+    eu = null; vinda = ''; await BANCO.abrir(NUVEM.banco()); C = R.semHtml(await BANCO.config() || null, ''); REGS = C ? R.semHtml(await BANCO.registros(), '') : [];
     if (conta()) { await NUVEM.aoAbrir(); if (!C) vinda = 'trazendo'; }
     render(); if (conta()) buscarDaConta(nova).catch(falhou);
   }
 
   (async () => {
     try {
-      if (EXEMPLO) { await BANCO.abrir('checklist-cvs3-exemplo'); C = await BANCO.config() || null; REGS = C ? await BANCO.registros() : []; }
+      if (EXEMPLO) { await BANCO.abrir('checklist-cvs3-exemplo'); C = R.semHtml(await BANCO.config() || null, ''); REGS = C ? R.semHtml(await BANCO.registros(), '') : []; }
       if (EXEMPLO && (!C || C.feitoEm !== hoje() || C.ex !== 6)) { const x = await criarExemplo(hash); await BANCO.trocarTudo(x.config, x.registros, []); C = x.config; REGS = x.registros; }
       if (EXEMPLO) render(); else await comecar();
       vigiar(); acesa();

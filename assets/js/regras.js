@@ -222,6 +222,21 @@
     return o;
   }
 
-  const R = { canon, juntar3, juntarRegistro, VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
+  /* Um arquivo ou uma conta adulterados podem trazer pedaços de HTML em campos que as telas usam sem escapar (ids, tipos, chaves).
+   * Fora dos textos que a pessoa digita, os sinais que abrem uma tag viram parecidos, sempre iguais, para as ligações entre os dados não quebrarem. */
+  const TEXTO_LIVRE = /^(nome|texto|txt|titulo|obs|observ\w*|motivo|acao|area|setor|instrucoes|quem|funcao|norma|destino|fornecedor|empresa|endereco|responsavel|itens|t|local|marca|descricao|categoria)$/;
+  const SINAIS = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '´' };
+  const semSinais = v => v.replace(/[<>"'`]/g, x => SINAIS[x]);
+  function semHtml(v, k) {
+    if (typeof v === 'string') return TEXTO_LIVRE.test(k) ? v : semSinais(v);
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = semHtml(v[i], k); return v; }
+    if (v && typeof v === 'object') Object.keys(v).forEach(c => {
+      const x = semHtml(v[c], c), n = /[<>]/.test(c) ? semSinais(c) : c;
+      if (n !== c) delete v[c];
+      if (n !== c || x !== v[c]) v[n] = x;
+    });
+    return v;
+  }
+  const R = { semHtml, canon, juntar3, juntarRegistro, VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
   if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
 })(this);
