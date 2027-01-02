@@ -6,7 +6,7 @@
   const URL_ = 'https://mcpdhiulbminfylyyutk.supabase.co', CHAVE = 'sb_publishable_p8qVVGkykLj0-jb9IUQdlQ_Sh_yLft_'; // chave pública: quem protege são as regras do banco
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js', SRI = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
   const GUARDA = 'cvs3:conta', SESSAO = 'cvs3:auth'; // sessão separada da das Fichas: o tablet da cozinha não abre as fichas do dono
-  const BALDE = 'checklist-fotos', SO_AQUI = ['aviso', 'ultimaCopia', 'papelEtq'], PAGINA = 500;
+  const BALDE = 'checklist-fotos', SO_AQUI = ['aviso', 'ultimaCopia', 'papelEtq', 'soEtq'], PAGINA = 500;
 
   const ler = () => { try { const c = JSON.parse(localStorage.getItem(GUARDA)); return c && c.uid ? c : null; } catch (e) { return null; } };
   let conta = ler(), sb = null, carregando = null, estado = conta ? 'salvo' : 'sem', faltam = 0, app = null, relogio = null, rodando = null, denovo = false, geracao = 0;
@@ -111,6 +111,15 @@
     }
     return true;
   }
+  /* nomes dos insumos das Fichas, para a busca da tela de etiquetas: só nome e categoria. Se não vier, nada para: vale a última lista guardada */
+  let vistoIns = 0;
+  async function insumos(vale) {
+    if (Date.now() - vistoIns < 6e5) return true;
+    const r = await sb.rpc('checklist_insumos').then(x => x, error => ({ error })); if (!vale()) return false;
+    if (r.error || !Array.isArray(r.data)) { console.warn('insumos:', (r.error && r.error.message) || 'sem lista'); if (!semRede(r.error)) vistoIns = Date.now(); return true; }
+    const l = r.data.filter(x => x && typeof x.nome === 'string' && x.nome.trim()).slice(0, 3000).map(x => ({ nome: x.nome, categoria: String(x.categoria || '') }));
+    vistoIns = Date.now(); await BANCO.daConta({ marcas: { insumos: l } }); if (!vale()) return false; app.trazerInsumos(l); return true;
+  }
   async function foto(id) {
     if (!conta || !/^[\w-]{1,60}$/.test(id)) return null;
     const r = await (await cliente()).storage.from(BALDE).download(conta.uid + '/' + id + '.jpg').catch(() => null); if (!r || r.error || !r.data) return null;
@@ -123,7 +132,7 @@
       await cliente(); const s = await sb.auth.getSession(); if (!vale()) return;
       if (s.error && semRede(s.error)) throw s.error;
       const u = s.data && s.data.session && s.data.session.user; if (!u || u.id !== conta.uid) return mudar(semRede('') ? 'offline' : 'relogar');
-      if (await config(vale) && app.config() && await registros(vale) && await fotos(vale)) mudar('salvo', 0); else if (vale() && !app.config()) mudar('vazia', 0);
+      if (await config(vale) && app.config() && await registros(vale) && await insumos(vale) && await fotos(vale)) mudar('salvo', 0); else if (vale() && !app.config()) mudar('vazia', 0);
     } catch (e) {
       if (!vale()) return; console.warn('conta:', (e && e.message) || e);
       const n = await pendentes().catch(() => faltam); mudar(semRede(e) ? 'offline' : /jwt|401|refresh token/i.test(String(e.message) + e.status) ? 'relogar' : 'erro', n);
@@ -146,7 +155,7 @@
 
   /* a conta mudou em outra aba: recomeça para não misturar */
   addEventListener('storage', e => { if (e.key === GUARDA && app && (ler() || {}).uid !== (conta || {}).uid) location.reload(); });
-  async function aoAbrir() { mem = conta ? { base: await BANCO.marca('config') || null, cursor: await BANCO.marca('cursor') || null } : { base: null, cursor: null }; }
+  async function aoAbrir() { vistoIns = 0; if (conta) app.trazerInsumos(await BANCO.marca('insumos').catch(() => null) || []); mem = conta ? { base: await BANCO.marca('config') || null, cursor: await BANCO.marca('cursor') || null } : { base: null, cursor: null }; }
   async function trazerDeNovo() { await BANCO.esquecerVindos(); mem.cursor = null; }
 
   window.NUVEM = { ligar: a => { app = a; }, aoAbrir, trazerDeNovo, conta: () => conta, banco: () => conta ? 'checklist-cvs3-' + conta.uid : 'checklist-cvs3', entrar, sair, sincronizar, agendar, pendentes, foto, fotosDe, estado: () => ({ nome: estado, faltam }) };

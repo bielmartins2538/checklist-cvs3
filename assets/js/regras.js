@@ -115,6 +115,33 @@
     const d = deIso(diaEsc); d.setHours(23, 59);
     return lim && d > lim ? lim : d;
   }
+  /* Palpite do tipo de etiqueta pelo nome e pela categoria do insumo das Fichas. Na dúvida devolve '' e a pessoa escolhe:
+     um tipo errado daria validade errada. Industrializado vira "aberto", que pede a data do rótulo. */
+  const limpo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const SEM_ETIQUETA = /descart|limpeza|higiene|utens|embalag/;
+  const PEIXE = /^(file de |lombo de |posta de |ova de |ovas de )?(salmao|atum|tilapia|peixe|robalo|pescad|camarao|camaroes|polvo|lula|linguado|namorado|sardinha|bacalhau|cavala|truta|corvina|merluza|badejo|garoupa|mexilh|marisco|vieira|ostra|siri|caranguejo|lagosta|tainha|dourado|serra|prego|massago|ikura)\b/;
+  const CARNE = /^(file|contra ?file|peito|coxa|coxas|coxinha da asa|sobrecoxa|asa|asinha|frango|carne|bife|boi|bovin|porco|suin|lombo|costela|costelinha|maminha|picanha|alcatra|fraldinha|acem|patinho|coxao|cupim|coracao|figado|pernil|panceta|barriga|mignon|pato|cordeiro|musculo|lagarto|paleta|ancho|chorizo|cha de fora)\b/;
+  const FRIO = /^(calabresa|presunto|pepperoni|peperoni|salame|salaminho|mortadela|bacon|peito de peru|blanquet|mussarela|mucarela|queijo|parmesao|provolone|gorgonzola|lombo canadense|lombinho|copa|parma)\b/;
+  const FECHADO = /^(cream cheese|catupiry|requeijao|creme de leite|leite|manteiga|margarina|iogurte|coalhada|nata|kani|aliche|anchova|atum (em|de) lata|sardinha (em|de) lata|palmitos?|azeitonas?|milho|ervilhas?|champignon|alcaparras?|alga|nori|tofu|shoyu|ketchup|catchup|mostarda|tabasco|molho ingles|extrato de tomate|polpa de tomate|leite condensado|leite de coco|doce de leite|nutella)\b/;
+  function tipoDe(nome, categoria) {
+    const n = limpo(nome).replace(/[^a-z0-9]+/g, ' ').trim(), c = limpo(categoria), prot = !c || /protein|carne|pescad|peixe|acougue|ave|sem categ/.test(c);
+    if (!n || /congelad|empanad|calda|\balho frito\b|^arroz( [a-z]+)?$|^pimenta (calabresa|biquinho|do reino|siria)|\bpeca\b|\bprontas?\b/.test(n) || /prontas?|preparo/.test(c)) return '';
+    if (/\b(shari|gohan)\b/.test(n) || /^arroz\b.*\b(sushi|temperado)\b/.test(n)) return 'arroz';
+    if (/^(cebolinha|salsinha|salsa|cheiro verde|coentro|hortela|manjericao)\b/.test(n)) return 'horti';
+    if (/^maionese/.test(n)) return 'maionese';
+    if (FECHADO.test(n)) return 'aberto';
+    const coz = /\b(cozid|assad|grelhad|desfiad|refogad|frit[oa]|empanad|defumad)/.test(n);
+    if (prot && PEIXE.test(n)) return coz ? 'pescadocoz' : 'pescadocru';
+    if (FRIO.test(n)) return 'frios';
+    if (/\b(hamburguer|carne moida|moid[oa]|almondega|kafta|espet|linguica|temperad|marinad|bife role)/.test(n) && prot) return 'temperada';
+    if (/^(carne seca|charque|jaba|carne de sol)\b/.test(n)) return '';
+    if (prot && CARNE.test(n)) return coz ? 'cozido' : 'carne';
+    if (coz) return 'cozido';
+    if (/horti|fruta|verdura|legume/.test(c)) return /pure|seco|seca|conserva|ovo\b|ovos\b/.test(n) ? '' : 'horti';
+    if (/sobremesa|confeitaria|doce/.test(c)) return /^(pudim|mousse|torta|bolo|pave|brigadeiro|creme|cheesecake|brownie|tiramisu|manjar|flan|gelatina|recheio|ganache)\b/.test(n) ? 'doce' : '';
+    if (/mercearia|tempero|bebida|cerveja|destilad|licor|espumante|vinho|laticin/.test(c)) return 'aberto';
+    return '';
+  }
   function sitEtiqueta(r, agora) { const f = new Date(r.validade) - agora; return r.baixa ? 'baixa' : f <= 0 ? 'vencida' : f <= 864e5 ? 'perto' : 'ok'; }
 
   /* ---------- tarefas ---------- */
@@ -237,6 +264,6 @@
     });
     return v;
   }
-  const R = { semHtml, canon, juntar3, juntarRegistro, VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
+  const R = { semHtml, canon, juntar3, juntarRegistro, VIRADA, iso, deIso, somar, diaDe, entre, hora, br, prazo, ordemSlot, dentro, num, graus, faixa, explica, escolhidos, livre, ehDe, semNinguem, darTarefa, tirarTarefa, quemFaz, lerNumero, RECEBIMENTO, EXPOSICAO, ETIQUETA, validade, tipoDe, limpo, SEM_ETIQUETA, sitEtiqueta, horasMax, situacaoSessao, regraEm, vence, ocorrencias, agenda, desempenho, resumo };
   if (typeof module !== 'undefined') module.exports = R; else raiz.R = R;
 })(this);

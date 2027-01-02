@@ -1,6 +1,6 @@
 /* Funciona sem internet: tenta a versão nova e, sem rede, usa a guardada. */
-const CACHE = 'checklist-cvs3-v12';
-const V = '?v=12', ARQ = ['index.html', 'app.html', 'manifest.webmanifest', 'assets/css/app.css' + V, ...['quadro', 'regras', 'modelo', 'banco', 'nuvem', 'icones', 'exemplo', 'tutorial', 'app', 'site'].map(x => 'assets/js/' + x + '.js' + V), 'assets/img/logo-160.png?v=2'];
+const CACHE = 'checklist-cvs3-v14';
+const V = '?v=14', ARQ = ['index.html', 'app.html', 'manifest.webmanifest', 'assets/css/app.css' + V, ...['quadro', 'regras', 'modelo', 'banco', 'nuvem', 'icones', 'exemplo', 'tutorial', 'app', 'site'].map(x => 'assets/js/' + x + '.js' + V), 'assets/img/logo-160.png?v=2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQ)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('checklist-cvs3-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'; // versão fixa: guardada, a conta abre mesmo sem internet

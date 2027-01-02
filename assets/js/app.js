@@ -191,7 +191,7 @@
   T.lancar = () => {
     const op = (m, i, t, d) => '<button class="lancar" data-a="lancar" data-m="' + m + '">' + ic(i) + '<span><strong>' + t + '</strong><small>' + d + '</small></span></button>';
     const et = etiquetas(), ult = REGS.filter(r => r.tipo !== 'tarefa' && r.tipo !== 'etiqueta' && (gestor() || r.quemId === eu.id)).sort(porEm).slice(0, 12);
-    return '<div class="cab"><div><h1>Lançar</h1><p class="sub">O que não tem hora marcada: registre quando acontecer.</p></div></div><div class="lancar-grade"><div class="larga">' + op('etiqueta', 'etiqueta', 'Etiqueta de validade', 'Preparou, abriu ou congelou: o app calcula a data pela portaria e imprime') + '</div>' +
+    return '<div class="cab"><div><h1>Lançar</h1><p class="sub">O que não tem hora marcada: registre quando acontecer.</p></div></div><div class="lancar-grade"><div class="larga">' + op('etiqueta', 'etiqueta', 'Etiqueta de validade', 'Preparou, abriu ou congelou: o app calcula a data pela portaria e imprime') + '</div>' + '<a class="lancar toda" href="#etiquetas">' + ic('imprimir') + '<span><strong>Tela de etiquetas</strong><small>Um botão para cada produto, para o aparelho que fica ligado na impressora</small></span></a>' +
       op('recebimento', 'caixa', 'Recebimento', 'Chegou mercadoria: temperatura, embalagem e validade') +
       op('exposicao', 'prato', 'Buffet ou vitrine', 'Mede no início e a cada 2 horas') +
       op('transporte', 'caminhao', 'Transporte de comida pronta', 'Hora e temperatura na saída e na chegada') +
@@ -199,6 +199,63 @@
       (et.length ? '<section class="grupo"><h2>Na geladeira e no freezer <span>' + et.length + '</span></h2><ul class="lista">' + et.slice(0, 40).map(linhaEtiqueta).join('') + '</ul></section>' : '') +
       (ult.length ? '<section class="grupo"><h2>Últimos lançamentos</h2><ul class="lista">' + ult.map(linhaAvulso).join('') + '</ul></section>' : '');
   };
+  /* ---------- tela de etiquetas: botões grandes para o aparelho que fica na cozinha, ligado na impressora ----------
+     Os produtos vêm do que já foi etiquetado e da lista que o gestor cadastra; vale o tipo mais recente de cada um. */
+  const PAPEIS = [['60x40', 'Etiqueta 60 × 40 mm'], ['50x30', 'Etiqueta 50 × 30 mm'], ['A4', 'Folha A4 comum']];
+  const papelEtq = () => (PAPEIS.find(x => x[0] === C.papelEtq) || PAPEIS[0])[0];
+  const soEtq = () => !!C.soEtq && !gestor();
+  const chaveEtq = n => String(n).trim().toLowerCase(), semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const prazoEtq = cat => { const h = R.ETIQUETA[cat].h; return !h ? 'Data do rótulo' : h < 24 ? 'Vale ' + h + ' horas' : h === 24 ? 'Vale 1 dia' : 'Vale ' + h / 24 + ' dias'; };
+  let buscaEtq = '';
+  function produtosEtq() {
+    const m = new Map(), poe = x => { const k = chaveEtq(x.nome), a = m.get(k); if (k && R.ETIQUETA[x.cat] && (!a || a.em < x.em)) m.set(k, x); };
+    (Array.isArray(C.etqProd) ? C.etqProd : []).filter(x => x && typeof x.nome === 'string').forEach(poe); REGS.forEach(r => { if (r.tipo === 'etiqueta' && !r.anulado) poe(r); });
+    (C.etqFora || []).forEach(x => { const a = m.get(x.k); if (a && a.em <= x.em) m.delete(x.k); });
+    return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  const passaBusca = n => semAcento(n).includes(semAcento(buscaEtq.trim()));
+  /* insumos das Fichas da mesma conta: só nome e categoria. O tipo é um palpite, e a pessoa confere antes de imprimir */
+  let INSUMOS = [];
+  function guardaInsumos(l) { const vi = new Set(); INSUMOS = R.semHtml(JSON.parse(JSON.stringify(l || [])), '').filter(x => x && typeof x.nome === 'string' && x.nome.trim() && !R.SEM_ETIQUETA.test(R.limpo(x.categoria)) && !vi.has(chaveEtq(x.nome)) && vi.add(chaveEtq(x.nome))).map(x => ({ nome: x.nome.trim().slice(0, 60), categoria: x.categoria, cat: R.tipoDe(x.nome, x.categoria) })); }
+  const insumoDe = n => INSUMOS.find(x => chaveEtq(x.nome) === chaveEtq(n));
+  function achadosEtq() {
+    const q = semAcento(buscaEtq.trim()); if (!q) return [];
+    const ja = new Set(produtosEtq().map(x => chaveEtq(x.nome))), peso = n => n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : 2;
+    return INSUMOS.filter(x => passaBusca(x.nome) && !ja.has(chaveEtq(x.nome))).map(x => [peso(semAcento(x.nome)), x]).sort((a, b) => a[0] - b[0] || a[1].nome.localeCompare(b[1].nome, 'pt-BR')).map(x => x[1]);
+  }
+  function sugestoesEtq() {
+    const t = buscaEtq.trim(), l = achadosEtq(), igual = t && (insumoDe(t) || produtosEtq().some(x => chaveEtq(x.nome) === chaveEtq(t))); if (!t) return '';
+    return (l.length ? '<h2>Insumos das Fichas</h2><div class="etq-grade">' + l.slice(0, 12).map(x => '<button class="etq-b" data-a="etq-ins" data-n="' + esc(x.nome) + '"><strong>' + esc(x.nome) + '</strong><small>' + esc(x.cat ? R.ETIQUETA[x.cat].nome : (x.categoria || 'Insumo') + ', escolha o tipo') + '</small></button>').join('') + '</div>' + (l.length > 12 ? '<p class="muted">Mostrando 12 de ' + l.length + '. Escreva mais para achar.</p>' : '') : '') +
+      (igual ? '' : '<button class="btn etq-livre" data-a="etq-livre">' + ic('etiqueta') + '<span>Escrever etiqueta: <strong>' + esc(t.slice(0, 60)) + '</strong></span></button>');
+  }
+  function filtraEtq() {
+    const t = buscaEtq.trim(); let n = 0; $$('.etq-b[data-a="etq-prod"]').forEach(b => { b.hidden = !passaBusca(b.dataset.n); if (!b.hidden) n++; });
+    $('.etq-b.novo').hidden = !!t; $('#sug-etq').innerHTML = sugestoesEtq(); $('#conta-etq').textContent = t ? n + achadosEtq().length + ' encontrados' : '';
+  }
+  T.etiquetas = () => {
+    const ps = produtosEtq(), alerta = etiquetas().filter(r => R.sitEtiqueta(r, agora()) !== 'ok'), feitas = REGS.filter(r => r.tipo === 'etiqueta' && !r.anulado && r.dia === hoje()).sort(porEm).slice(0, 12);
+    return (soEtq() ? '' : '<a class="voltar" href="#lancar">' + ic('esq') + 'Lançar</a>') +
+      '<div class="cab"><div><h1>Etiquetas</h1><p class="sub">Em nome de <strong>' + esc(eu.nome) + '</strong>. Toque no que você preparou agora.</p></div><label class="papel-tela"><span class="rot">Papel</span><select id="papel-tela">' + PAPEIS.map(x => '<option value="' + x[0] + '"' + (x[0] === papelEtq() ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
+      '<label class="busca-etq"><span class="rot">O que você vai etiquetar?</span><input type="search" id="busca-etq" placeholder="Escreva o nome" maxlength="60" autocomplete="off" enterkeyhint="go" value="' + esc(buscaEtq) + '"></label>' +
+      (INSUMOS.length ? '<p class="muted dica-ins">A busca também acha os ' + INSUMOS.length + ' insumos das Fichas.</p>' : gestor() && !EXEMPLO ? '<p class="muted dica-ins">' + (conta() ? 'Os insumos das Fichas aparecem na busca quando esta conta tiver algum cadastrado.' : 'Entre na conta em Ajustes para a busca achar os insumos das Fichas.') + '</p>' : '') + '<p class="so-leitor" id="conta-etq" role="status"></p>' +
+      '<div class="etq-grade"><button class="etq-b novo" data-a="etq-novo"' + (buscaEtq.trim() ? ' hidden' : '') + '>' + ic('mais') + '<strong>Outro produto</strong></button>' + ps.map(x => '<button class="etq-b" data-a="etq-prod" data-n="' + esc(x.nome) + '"' + (passaBusca(x.nome) ? '' : ' hidden') + '><strong>' + esc(x.nome) + '</strong><small>' + prazoEtq(x.cat) + '</small></button>').join('') + '</div><div id="sug-etq">' + sugestoesEtq() + '</div>' +
+      (ps.length ? '' : '<p class="muted">O que for etiquetado vira um botão aqui.</p>') +
+      (gestor() ? '<div class="acoes"><button class="btn" data-a="etq-cad">' + ic('mais') + 'Cadastrar vários produtos</button></div>' : '') +
+      (alerta.length ? '<section class="grupo"><h2>Vencidas e vencendo <span>' + alerta.length + '</span></h2><ul class="lista">' + alerta.map(linhaEtiqueta).join('') + '</ul></section>' : '') +
+      (feitas.length ? '<section class="grupo"><h2>Feitas hoje</h2><p class="muted">Não saiu na impressora? Toque nela para imprimir de novo.</p><ul class="lista">' + feitas.map(linhaEtiqueta).join('') + '</ul></section>' : '');
+  };
+  const qtdEtq = () => '<div class="campo"><span class="rot">Quantas etiquetas</span><div class="qtd"><button type="button" data-a="qtd" data-n="-1" aria-label="Uma a menos">−</button><input name="copias" aria-label="Quantas etiquetas" value="1" type="number" inputmode="numeric" min="1" max="60" required><button type="button" data-a="qtd" data-n="1" aria-label="Uma a mais">+</button></div></div>';
+  const respEtq = () => campo('Responsável', sel('resp', C.pessoas.filter(p => !p.saiu).map(p => [p.id, p.nome]), eu.id));
+  const corpoEtq = imp => '<div class="so-ind" hidden>' + campo('Marca e fornecedor', inp('fornecedor', '', 'maxlength="80"')) + campo('Como guardar', inp('cons', '', 'maxlength="60" placeholder="Refrigerado até 4 °C"')) + '</div><div class="etq-dois"><div class="so-val">' + campo('Validade', '<input type="date" name="val">', '<span class="dica-val"></span>') + '</div>' + respEtq() + '</div><p class="vence" role="status"></p>' + (imp ? qtdEtq() : campo('Quantas etiquetas', inp('copias', 1, 'type="number" min="1" max="60" required')));
+  const tipoEtq = (v, dica) => campo('Tipo', sel('cat', [['', 'Escolha o tipo']].concat(Object.entries(R.ETIQUETA).map(x => [x[0], x[1].nome])), v).replace('<select ', '<select required '), dica);
+  const nomesEtq = () => jaUsei('ja-etq', INSUMOS.map(x => x.nome).concat(produtosEtq().map(x => x.nome)), 3000);
+  const formEtq = (imp, nome) => '<form data-f="etiqueta"' + (imp ? ' data-imp="1"' : '') + '>' + campo('O que é?', inp('nome', nome || '', 'required maxlength="60" list="ja-etq" autocomplete="off" placeholder="Molho de tomate"') + nomesEtq()) + tipoEtq('', 'O tipo define a refrigeração e a validade.') + corpoEtq(imp) + pe(imp ? 'Imprimir' : 'Criar etiqueta') + '<p class="muted norma"></p></form>';
+  /* produto já conhecido: abre com tudo preenchido, e dá para mudar tipo, validade e responsável */
+  function abreEtq(x, doInsumo) {
+    abrir(x.nome, '<form data-f="etiqueta" data-imp="1"><input type="hidden" name="nome" value="' + esc(x.nome) + '">' + tipoEtq(x.cat || '', doInsumo && x.cat ? 'Tipo sugerido pelo nome. Confira antes de imprimir.' : 'O tipo define a refrigeração e a validade.') + corpoEtq(true) + pe('Imprimir') + '<p class="muted norma"></p>' + (gestor() && !doInsumo ? '<button type="button" class="btn liso" data-a="etq-tirar" data-n="' + esc(x.nome) + '">Tirar este botão da tela</button>' : '') + '</form>');
+    const f = $('form', dlg); f.elements.fornecedor.value = x.fornecedor || ''; f.elements.cons.value = x.cat === 'aberto' ? x.cons || '' : ''; ajustaEtiqueta(true);
+  }
+
   const NOMES = { etiqueta: 'Etiqueta', recebimento: 'Recebimento', exposicao: 'Buffet ou vitrine', transporte: 'Transporte', amostra: 'Amostra' };
   const nomeTipo = r => r.tipo === 'sessao' ? NOMES[r.modo] : NOMES[r.tipo] || 'Tarefa';
   const linhaAvulso = r => '<li><button class="item ' + (r.anulado ? 'anulado' : r.ok === false ? 'fora' : 'feito') + '" data-a="ver" data-id="' + esc(r.id) + '"><span class="marca-it">' + ic(r.ok === false ? 'x' : 'check') + '</span><span class="it-txt"><strong>' + esc(r.nome) + '</strong><small>' + nomeTipo(r) + ', ' + R.br(r.dia) + ' às ' + R.hora(r.em) + ', ' + esc(r.quem) + '</small></span>' + (r.valor != null ? '<b class="valor' + (r.ok ? '' : ' fora') + '">' + R.graus(r.valor) + '</b>' : '') + (r.anulado ? '<span class="selo">Anulado</span>' : '') + '</button></li>';
@@ -276,6 +333,7 @@
 
   T.ajustes = () => voltar + '<div class="cab"><h1>Ajustes e cópia de segurança</h1></div>' + (EXEMPLO ? '' : cartaoConta()) + '<form class="cartao" data-f="empresa"><h2>Dados do estabelecimento</h2>' + campo('Nome do estabelecimento', inp('empresa', C.empresa, 'required maxlength="80"')) + campo('Endereço', inp('endereco', C.endereco, 'maxlength="140"')) + campo('Responsável técnico ou legal', inp('responsavel', C.responsavel, 'maxlength="80"'), 'Sai no relatório, no lugar da assinatura.') + '<div class="pe"><button class="btn pri">Salvar dados</button></div></form>' +
     '<section class="cartao"><h2>Aviso de atraso</h2><p>Com o app aberto neste aparelho, toca um som quando uma tarefa atrasa ou um alimento vence, mesmo sem ninguém logado. A tela fica acesa. Com o app fechado, não avisa.</p><div class="acoes"><button class="btn' + (C.aviso ? '' : ' pri') + '" data-a="aviso">' + (C.aviso ? 'Desligar aviso' : 'Ligar aviso') + '</button>' + (C.aviso ? '<button class="btn" data-a="testar-som">Ouvir o som</button>' : '') + '</div></section>' +
+    '<section class="cartao"><h2>Aparelho só de etiquetas</h2><p>Para o computador ou tablet que fica na cozinha, ligado na impressora. O funcionário entra com o PIN e só vê a tela de etiquetas. Depois de 2 minutos parado, sai sozinho. Vale só para este aparelho, e o gestor continua vendo tudo.</p><div class="acoes"><button class="btn' + (C.soEtq ? '' : ' pri') + '" data-a="so-etq">' + (C.soEtq ? 'Voltar ao normal' : 'Deixar só para etiquetas') + '</button></div></section>' +
     '<section class="cartao"><h2>Cópia de segurança</h2><p>' + (conta() ? 'Os registros e as fotos já ficam na conta. A cópia é um reforço, para guardar em outro lugar.' : 'Os registros e as fotos ficam só neste aparelho. Se ele quebrar ou alguém limpar o navegador, só a cópia salva você.') + ' A portaria manda guardar os registros por pelo menos 180 dias.</p><p class="muted">' + (C.ultimaCopia ? 'Última cópia: ' + R.br(C.ultimaCopia) : 'Nenhuma cópia baixada ainda.') + '</p><div class="acoes"><button class="btn pri" data-a="copia">' + ic('baixar') + 'Baixar cópia</button><label class="btn">Restaurar cópia<input type="file" accept=".json,application/json" data-restaurar class="sr"></label></div></section>' +
     '<section class="cartao"><h2>Privacidade da equipe</h2><p>O app guarda nome, função, datas de exame e de curso e o que cada um registrou. Avise a equipe disso e não passe a senha da conta nem o PIN de gestor. Quando alguém sair, exclua em Equipe: o PIN e as datas são apagados.</p><div class="acoes"><a class="btn" href="https://bielmartins2538.github.io/gestao-ab/privacidade.html" target="_blank" rel="noopener">Ver a política de privacidade</a></div></section>';
 
@@ -364,11 +422,11 @@
     const entra = n => { el.classList.toggle('entra', telaAntes !== n); telaAntes = n; };
     if (!C) { nav.hidden = true; entra('#inicio' + vinda); el.innerHTML = vinda ? telaEspera() : telaInicio(); return; }
     if (!eu) { nav.hidden = true; entra('#entrar'); el.innerHTML = telaEntrar(); return; }
-    let t = location.hash.slice(1) || 'hoje'; if (!T[t] || (SO_GESTOR.includes(t) && !gestor())) t = 'hoje';
+    let t = soEtq() ? 'etiquetas' : location.hash.slice(1) || (C.soEtq ? 'etiquetas' : 'hoje'); if (!T[t] || (SO_GESTOR.includes(t) && !gestor())) t = 'hoje';
     if (t !== 'hoje') dia = hoje();
-    const abas = [['hoje', 'hoje', 'Hoje'], ['lancar', 'mais', 'Lançar']].concat(gestor() ? [['painel', 'painel', 'Painel'], ['relatorio', 'folha', 'Relatórios'], ['mais', 'menu', 'Mais']] : []);
-    const atual = ['fiscal', 'agenda', 'recados', 'tarefas', 'equipe', 'documentos', 'ajustes'].includes(t) ? 'mais' : t;
-    nav.hidden = false; nav.innerHTML = abas.map(a => '<a href="#' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + ic(a[1]) + a[2] + '</a>').join('');
+    const abas = [['hoje', 'hoje', 'Hoje'], C.soEtq ? ['etiquetas', 'etiqueta', 'Etiquetas'] : ['lancar', 'mais', 'Lançar']].concat(gestor() ? [['painel', 'painel', 'Painel'], ['relatorio', 'folha', 'Relatórios'], ['mais', 'menu', 'Mais']] : []);
+    const atual = ['fiscal', 'agenda', 'recados', 'tarefas', 'equipe', 'documentos', 'ajustes'].includes(t) ? 'mais' : ['lancar', 'etiquetas'].includes(t) ? (C.soEtq ? 'etiquetas' : 'lancar') : t;
+    nav.hidden = soEtq(); nav.innerHTML = abas.map(a => '<a href="#' + a[0] + '"' + (a[0] === atual ? ' aria-current="page"' : '') + '>' + ic(a[1]) + a[2] + '</a>').join('');
     const lembrar = gestor() && !EXEMPLO && !conta() && REGS.length > 20 && (!C.ultimaCopia || R.entre(C.ultimaCopia, hoje()) >= 7);
     el.innerHTML = (lembrar && t !== 'ajustes' ? '<p class="faixa">Faz mais de 7 dias sem cópia de segurança. <a href="#ajustes">Baixar agora</a></p>' : '') + T[t]();
     entra(t); porFotos(el);
@@ -379,11 +437,16 @@
 
   /* ---------- ver um registro ---------- */
   const dataEtq = s => { const d = R.br(R.iso(new Date(s))); return d.slice(0, 6) + d.slice(8) + ' ' + R.hora(s); };
-  const quadro = r => { const c = R.ETIQUETA[r.cat] || {}; return '<div class="etq"><strong>' + esc(r.nome) + '</strong><p>' + (c.inicio || 'Preparo') + ' ' + dataEtq(r.em) + '</p><p class="etq-val">Validade <b>' + dataEtq(r.validade) + '</b></p>' + (r.fornecedor ? '<p>' + esc(r.fornecedor) + '</p>' : '') + '<p>' + esc(r.cons) + '. Por ' + esc(r.quem) + '</p></div>'; };
+  const quadro = r => { const c = R.ETIQUETA[r.cat] || {}; return '<div class="etq"><strong>' + esc(r.nome) + '</strong><p>' + (c.inicio || 'Preparo') + ' ' + dataEtq(r.em) + '</p><p class="etq-val">Validade <b>' + dataEtq(r.validade) + '</b></p>' + (r.fornecedor ? '<p>' + esc(r.fornecedor) + '</p>' : '') + '<p>' + (/^(até|de|abaixo) /.test(r.cons) ? 'Conservar ' : '') + esc(r.cons) + '. Por ' + esc(r.resp || r.quem) + '</p></div>'; };
+  function imprimirEtq(r, n, p) {
+    const st = document.createElement('style'), [w, h] = p.split('x'); st.textContent = '@media print { @page { size: ' + (p === 'A4' ? 'A4; margin: 10mm' : w + 'mm ' + h + 'mm; margin: 0') + '; } }'; document.head.append(st);
+    $('#impressao').innerHTML = '<div class="etqs t' + p + '">' + quadro(r).repeat(n) + '</div>';
+    const limpa = () => { st.remove(); $('#impressao').innerHTML = ''; }; window.addEventListener('afterprint', limpa, { once: true }); window.print();
+  }
   function verEtiqueta(r) {
     const s = R.sitEtiqueta(r, agora());
-    abrir(r.nome, quadro(r) + (s === 'vencida' ? '<p class="erro">Venceu. Descarte: a portaria proíbe usar ou trocar a validade (arts. 45 e 46).</p>' : r.baixa ? '<p class="nota">' + esc(r.baixa.destino) + ' em ' + quandoE(r.baixa.em) + ' por ' + esc(r.baixa.quem) + '.</p>' : '') + imgFoto(r.fotoId) +
-      (r.anulado ? '<p class="nota">Anulado por ' + esc(r.anulado.quem) + ': ' + esc(r.anulado.motivo) + '</p>' : (s === 'vencida' || r.baixa ? '' : '<div class="duas-c">' + campo('Cópias', inp('copias', r.copias || 1, 'type="number" min="1" max="60" id="copias"')) + campo('Papel', '<select id="papel-etq">' + [['60x40', 'Etiqueta 60 × 40 mm'], ['50x30', 'Etiqueta 50 × 30 mm'], ['A4', 'Folha A4 comum']].map(x => '<option value="' + x[0] + '"' + (x[0] === C.papelEtq ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>') + '</div><button class="btn pri cheio" data-a="imp-etq" data-id="' + esc(r.id) + '">' + ic('imprimir') + 'Imprimir etiqueta</button><p class="muted">Sem impressora? Copie estes dados à mão na etiqueta.</p>') +
+    abrir(r.nome, quadro(r) + (r.resp ? '<p class="muted">Responsável: ' + esc(r.resp) + '. Registrada por ' + esc(r.quem) + '.</p>' : '') + (s === 'vencida' ? '<p class="erro">Venceu. Descarte: a portaria proíbe usar ou trocar a validade (arts. 45 e 46).</p>' : r.baixa ? '<p class="nota">' + esc(r.baixa.destino) + ' em ' + quandoE(r.baixa.em) + ' por ' + esc(r.baixa.quem) + '.</p>' : '') + imgFoto(r.fotoId) +
+      (r.anulado ? '<p class="nota">Anulado por ' + esc(r.anulado.quem) + ': ' + esc(r.anulado.motivo) + '</p>' : (s === 'vencida' || r.baixa ? '' : '<div class="duas-c">' + campo('Cópias', inp('copias', r.copias || 1, 'type="number" min="1" max="60" id="copias"')) + campo('Papel', '<select id="papel-etq">' + PAPEIS.map(x => '<option value="' + x[0] + '"' + (x[0] === C.papelEtq ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>') + '</div><button class="btn pri cheio" data-a="imp-etq" data-id="' + esc(r.id) + '">' + ic('imprimir') + 'Imprimir etiqueta</button><p class="muted">Sem impressora? Copie estes dados à mão na etiqueta.</p>') +
         (r.baixa ? '' : '<div class="acoes">' + (s === 'vencida' ? '' : '<button class="btn" data-a="baixa" data-id="' + esc(r.id) + '" data-d="Usado">Usei tudo</button>') + '<button class="btn' + (s === 'vencida' ? ' pri' : '') + '" data-a="baixa" data-id="' + esc(r.id) + '" data-d="Descartado">Descartei</button></div>') + (gestor() ? '<button class="btn liso" data-a="anular" data-id="' + esc(r.id) + '">Anular, foi engano</button>' : '')));
     porFotos(dlg);
   }
@@ -414,10 +477,16 @@
     async 'imp-etq'(b) {
       const r = REGS.find(x => x.id === b.dataset.id), n = Math.max(1, Math.min(60, parseInt($('#copias').value, 10) || 1)), p = $('#papel-etq').value;
       if (C.papelEtq !== p) { C.papelEtq = p; await salvarC(); }
-      const st = document.createElement('style'), [w, h] = p.split('x'); st.textContent = '@media print { @page { size: ' + (p === 'A4' ? 'A4; margin: 10mm' : w + 'mm ' + h + 'mm; margin: 0') + '; } }'; document.head.append(st);
-      $('#impressao').innerHTML = '<div class="etqs t' + p + '">' + quadro(r).repeat(n) + '</div>';
-      const limpa = () => { st.remove(); $('#impressao').innerHTML = ''; }; window.addEventListener('afterprint', limpa, { once: true }); window.print();
+      imprimirEtq(r, n, p);
     },
+    'etq-novo'() { abrir('Outro produto', formEtq(true)); ajustaEtiqueta(true); },
+    'etq-prod'(b) { const x = produtosEtq().find(p => p.nome === b.dataset.n); return x ? abreEtq(x) : render(); },
+    'etq-ins'(b) { const x = insumoDe(b.dataset.n); return x ? abreEtq(x, true) : render(); },
+    'etq-livre'() { abrir('Escrever etiqueta', formEtq(true, buscaEtq.trim().slice(0, 60))); ajustaEtiqueta(true); },
+    qtd(b) { const i = b.closest('form').elements.copias; i.value = Math.max(1, Math.min(60, (parseInt(i.value, 10) || 0) + +b.dataset.n)); },
+    async 'etq-tirar'(b) { if (!confirm('Tirar "' + b.dataset.n + '" da tela de etiquetas? As etiquetas já feitas continuam nos registros.')) return; const k = chaveEtq(b.dataset.n); C.etqProd = (C.etqProd || []).filter(x => chaveEtq(x.nome) !== k); C.etqFora = (C.etqFora || []).filter(x => x.k !== k).concat({ k, em: agora().toISOString() }); await salvarC(); fechar(); render(); toast('Botão tirado da tela.'); },
+    'etq-cad'() { abrir('Cadastrar vários produtos', '<form data-f="etq-cad">' + campo('Tipo', sel('cat', [['', 'Escolha o tipo']].concat(Object.entries(R.ETIQUETA).map(x => [x[0], x[1].nome])), '').replace('<select ', '<select required ')) + campo('Produtos deste tipo', '<textarea name="lista" rows="7" maxlength="6000" required placeholder="Molho de tomate&#10;Arroz branco"></textarea>', 'Um por linha. O tipo define a validade, então cadastre um tipo por vez.') + pe('Cadastrar') + '</form>'); },
+    async 'so-etq'() { C.soEtq = !C.soEtq; await salvarC(); render(); toast(C.soEtq ? 'Pronto. Aqui, o funcionário só vê a tela de etiquetas.' : 'Este aparelho voltou ao normal.'); },
     async aprovar(b) { await gravar(Object.assign({}, REGS.find(x => x.id === b.dataset.id), { conf: { em: agora().toISOString(), quem: eu.nome, ok: true, texto: '' } })); fechar(); render(); const p = porConferir()[0]; toast(p ? 'Aprovado. Próxima.' : 'Aprovado. Tudo conferido.'); if (p) ver(p.id); },
     devolver(b) { abrir('Devolver tarefa', '<form data-f="devolver" data-id="' + esc(b.dataset.id) + '">' + campo('O que precisa ser refeito?', '<textarea name="texto" rows="3" maxlength="300" required></textarea>', 'Fica nas correções até você confirmar que resolveu.') + pe('Devolver tarefa') + '</form>'); },
     modelos() { const tem = C.tarefas.filter(t => !t.ate).map(t => t.nome), l = MODELO.BIBLIOTECA.map((m, i) => [m, i]).filter(x => !tem.includes(x[0].nome)); abrir('Modelos prontos', l.length ? '<form data-f="modelos"><p class="nota">Marque o que serve para a sua operação. Depois dá para mudar itens, horários e quem faz.</p><div class="caixas uma">' + l.map(([m, i]) => '<label class="caixa"><input type="checkbox" name="m' + i + '"><span><strong>' + esc(m.nome) + '</strong><small>' + (m.itens ? m.itens.length + ' itens. ' : '') + (m.cada ? 'A cada ' + m.cada + ' dias' : m.dias ? 'Semanal' : 'Todo dia') + (m.norma ? '. ' + esc(m.norma) : '. Rotina da operação') + '</small></span></label>').join('') + '</div>' + pe('Acrescentar marcadas') + '</form>' : '<p>Você já usa todos os modelos.</p>'); },
@@ -446,7 +515,7 @@
       if (localStorage.getItem('cvs3:levado') === u) { await BANCO.apagar('checklist-cvs3'); localStorage.removeItem('cvs3:levado'); } // já está inteiro na conta
       location.hash = ''; await comecar();
     },
-    sair() { TOUR.parar(); fila = null; eu = null; dia = hoje(); area = 'todas'; fechar(); location.hash = ''; render(); },
+    sair() { buscaEtq = ''; TOUR.parar(); fila = null; eu = null; dia = hoje(); area = 'todas'; fechar(); location.hash = ''; render(); },
     dia(b) { const d = R.somar(dia, +b.dataset.n); if (d <= hoje()) dia = d; render(); },
     area(b) { area = b.dataset.v; render(); },
     ver: b => ver(b.dataset.id),
@@ -463,7 +532,7 @@
     'nao-feito'(b) { const t = tarefa(b.dataset.id); fotoAtual = null; abrir(t.nome, '<form data-f="naofeito" data-id="' + esc(t.id) + '" data-slot="' + esc(b.dataset.slot) + '">' + campo('Por que não foi feito, e o que ficou combinado?', '<textarea name="acao" rows="3" maxlength="400" required></textarea>', 'Vai para as correções do gestor.') + campoFoto(false) + pe('Registrar como não feito') + '</form>'); },
     lancar(b) {
       const m = b.dataset.m;
-      if (m === 'etiqueta') { abrir('Etiqueta de validade', '<form data-f="etiqueta">' + campo('O que é?', inp('nome', '', 'required maxlength="60" list="ja-etq" autocomplete="off" placeholder="Molho de tomate"') + jaUsei('ja-etq', REGS.filter(r => r.tipo === 'etiqueta').map(r => r.nome))) + campo('Tipo', sel('cat', Object.entries(R.ETIQUETA).map(x => [x[0], x[1].nome]), 'cozido')) + '<div class="so-ind" hidden>' + campo('Marca e fornecedor', inp('fornecedor', '', 'maxlength="80"')) + campo('Como guardar', inp('cons', '', 'maxlength="60" placeholder="Refrigerado até 4 °C"')) + '</div><div class="so-val">' + campo('Validade', '<input type="date" name="val">', '<span class="dica-val"></span>') + '</div><p class="vence" role="status"></p>' + campo('Quantas etiquetas', inp('copias', 1, 'type="number" min="1" max="60" required')) + pe('Criar etiqueta') + '<p class="muted norma"></p></form>'); return ajustaEtiqueta(true); }
+      if (m === 'etiqueta') { abrir('Etiqueta de validade', formEtq(false)); return ajustaEtiqueta(true); }
       if (m === 'recebimento') abrir('Recebimento', '<form data-f="recebimento">' + campo('Produto', inp('nome', '', 'required maxlength="80" list="ja-prod" autocomplete="off"') + jaUsei('ja-prod', REGS.filter(r => r.tipo === 'recebimento').map(r => r.nome))) + '<div class="duas-c">' + campo('Fornecedor', inp('fornecedor', '', 'required maxlength="80" list="ja-forn" autocomplete="off"') + jaUsei('ja-forn', REGS.filter(r => r.tipo === 'recebimento').map(r => (/^Fornecedor: (.*?)\. (?:Lote ou nota|Validade|[A-Z])/.exec(r.detalhe || '') || [])[1]))) + campo('Lote ou nota (opcional)', inp('lote', '', 'maxlength="60"')) + '</div>' + campo('Tipo', sel('cat', Object.entries(R.RECEBIMENTO).map(x => [x[0], x[1].nome]), 'carne')) + '<div data-temp>' + campoT('Temperatura do produto', false) + '<p class="julga" role="status"></p></div>' + campo('Validade', '<input type="date" name="validade" required>') + '<div class="caixas">' + cx('embalagem', 'Embalagem inteira, limpa e seca') + cx('sensorial', 'Cor, cheiro e aspecto normais') + '</div>' + campo('O que fez com a mercadoria', sel('decisao', [['Aceito', 'Aceitei'], ['Devolvido', 'Devolvi ao fornecedor'], ['Separado', 'Separei e identifiquei']], 'Aceito')) + '<div class="so-nao campo" hidden><label><span class="rot">O que foi combinado?</span><textarea name="acao" rows="2" maxlength="400"></textarea></label></div>' + campoFoto(false, 'Foto da etiqueta ou nota') + pe('Registrar recebimento') + '<p class="muted norma">Arts. 30, 31 e 174. Se o rótulo ou o frigorífico indicar outra temperatura, vale a do fabricante.</p></form>');
       else if (m === 'amostra') abrir('Amostra de alimento', '<form data-f="amostra">' + campo('Preparação', inp('nome', '', 'required maxlength="80"')) + campo('Quantidade em gramas', inp('gramas', 100, 'type="number" min="1" max="2000" required'), 'Mínimo de 100 g.') + '<p class="nota">Colher no último terço da distribuição, com o mesmo utensílio de servir, em saco estéril identificado. Guardar 96 horas, de −18 a 4 °C; líquidos só na geladeira.</p>' + campoFoto(false, 'Foto do saco identificado') + pe('Registrar amostra') + '<p class="muted norma">Art. 99, para self-service, por quilo, bufê e outros serviços de alimentação coletiva.</p></form>');
       else abrir(NOMES[m], '<form data-f="nova-sessao" data-m="' + m + '">' + campo('Alimento', inp('nome', '', 'required maxlength="80"')) + campo('Como é servido', sel('faixa', Object.entries(R.EXPOSICAO), 'quente')) + campoT(m === 'transporte' ? 'Temperatura na saída' : 'Temperatura no início', false) + '<p class="julga" role="status"></p>' + pe(m === 'transporte' ? 'Registrar saída' : 'Começar a medir') + '<p class="muted norma">' + (m === 'transporte' ? 'Arts. 60 e 110: registrar hora e temperatura no início e no fim.' : 'Arts. 60 e 73: medir no início e a cada 2 horas, até o fim.') + '</p></form>');
@@ -512,9 +581,10 @@
     async 'copiar-resumo'() { const a = $('textarea', dlg); try { await navigator.clipboard.writeText(a.value); toast('Resumo copiado.'); } catch (e) { a.select(); toast('Selecionei o texto. Copie com o teclado.'); }
     }
   };
-  const jaUsei = (id, l) => '<datalist id="' + id + '">' + [...new Set(l.filter(Boolean))].slice(-80).map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
+  const jaUsei = (id, l, max) => '<datalist id="' + id + '">' + [...new Set(l.filter(Boolean))].slice(-(max || 80)).map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
   function ajustaEtiqueta(trocou) {
     const f = $('form[data-f="etiqueta"]', dlg); if (!f) return; const c = R.ETIQUETA[f.elements.cat.value], v = f.elements.val, ag = agora();
+    if (!c) { $('.so-ind', f).hidden = $('.so-val', f).hidden = true; f.elements.fornecedor.required = f.elements.cons.required = v.required = false; $('.vence', f).innerHTML = $('.norma', f).textContent = ''; return; }
     if (trocou) { v.min = R.iso(ag); v.required = !c.h; v.max = c.h ? R.iso(R.validade(f.elements.cat.value, ag)) : ''; v.value = v.max; }
     $('.so-ind', f).hidden = f.elements.cat.value !== 'aberto'; f.elements.fornecedor.required = f.elements.cons.required = f.elements.cat.value === 'aberto'; $('.so-val', f).hidden = c.h === 8;
     $('.dica-val', f).textContent = c.h ? 'Pode ser antes, nunca depois do limite.' : 'Copie do rótulo: o prazo depois de aberto ou descongelado é o do fabricante.';
@@ -578,7 +648,7 @@
       f.dataset.vendo = '1'; const certo = await pinCerto(p, pin).finally(() => { delete f.dataset.vendo; });
       if (!certo) { errou(p.id); f.elements.pin.value = ''; f.elements.pin.focus(); return erro(f, 'PIN errado. Tente de novo.'); }
       gravaTentou(p.id, null); if (!/^p2:/.test(p.pin) && !EXEMPLO) { p.pin = await forte(pin, p.sal); await salvarC(); } // PIN do jeito antigo: troca sozinho, com o mesmo sal, para dois aparelhos chegarem ao mesmo resultado
-      if (eu) location.hash = 'hoje'; eu = p; livresAberto = false; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial()) tutorial();
+      if (eu) location.hash = 'hoje'; eu = p; livresAberto = false; dia = hoje(); area = 'todas'; fechar(); render(); if (!viuTutorial() && !soEtq()) tutorial();
     },
     async 'conta-entrar'(f) {
       if (!conta() && C && !gestor()) return barrado(); const b = $('.btn.pri', f); b.disabled = true; let nova;
@@ -613,8 +683,18 @@
     async etiqueta(f) {
       const cat = f.elements.cat.value, d = R.ETIQUETA[cat], c = carimbo(), q = R.validade(cat, c.em, d.h === 8 ? '' : f.elements.val.value);
       if (!q) return erro(f, 'Escolha a data de validade do rótulo.'); if (q <= agora()) return erro(f, 'Esta validade já passou. Não use o produto.');
-      const ab = cat === 'aberto', r = Object.assign({ id: novoId('r'), tipo: 'etiqueta', dia: hoje(), nome: tx(f, 'nome'), cat, validade: q.toISOString(), cons: ab ? tx(f, 'cons') : d.cons, fornecedor: ab ? tx(f, 'fornecedor') : '', copias: Math.max(1, Math.min(60, parseInt(f.elements.copias.value, 10) || 1)), detalhe: [d.nome, ab && tx(f, 'fornecedor')].filter(Boolean).join('. '), ok: true, fotoId: null }, c);
-      await gravar(r); render(); ver(r.id); toast('Etiqueta criada.');
+      const resp = pessoa(f.elements.resp.value), outro = !!resp && !resp.saiu && resp.id !== eu.id; // quem registrou continua sendo quem entrou com o PIN
+      const ab = cat === 'aberto', r = Object.assign({ id: novoId('r'), tipo: 'etiqueta', dia: hoje(), nome: tx(f, 'nome'), cat, validade: q.toISOString(), cons: ab ? tx(f, 'cons') : d.cons, fornecedor: ab ? tx(f, 'fornecedor') : '', copias: Math.max(1, Math.min(60, parseInt(f.elements.copias.value, 10) || 1)), detalhe: [d.nome, ab && tx(f, 'fornecedor'), outro && 'Responsável: ' + resp.nome].filter(Boolean).join('. '), ok: true, fotoId: null }, outro ? { resp: resp.nome, respId: resp.id } : {}, c);
+      await gravar(r);
+      if (f.dataset.imp) { buscaEtq = ''; fechar(); render(); toast(r.copias === 1 ? '1 etiqueta registrada.' : r.copias + ' etiquetas registradas.'); return imprimirEtq(r, r.copias, papelEtq()); }
+      render(); ver(r.id); toast('Etiqueta criada.');
+    },
+    async 'etq-cad'(f) {
+      const cat = f.elements.cat.value, vi = new Set(), l = f.elements.lista.value.split(/\n/).map(x => x.trim().replace(/\s+/g, ' ').slice(0, 60)).filter(x => x && !vi.has(chaveEtq(x)) && vi.add(chaveEtq(x)));
+      if (!R.ETIQUETA[cat]) return erro(f, 'Escolha o tipo.'); if (!l.length) return erro(f, 'Escreva pelo menos um produto.');
+      const em = agora().toISOString(), fica = (C.etqProd || []).filter(x => !vi.has(chaveEtq(x.nome))); if (fica.length + l.length > 400) return erro(f, 'Cabem até 400 produtos na lista.');
+      C.etqProd = fica.concat(l.map(nome => ({ nome, cat, em }))); C.etqFora = (C.etqFora || []).filter(x => !vi.has(x.k));
+      await salvarC(); fechar(); render(); toast(l.length === 1 ? 'Produto cadastrado.' : l.length + ' produtos cadastrados.');
     },
     async recado(f) { (C.recados = C.recados || []).push({ id: novoId('m'), txt: tx(f, 'txt'), para: f.elements.para.value, quem: eu.nome, quemId: eu.id, em: agora().toISOString(), lidos: [] }); await salvarC(); render(); toast('Recado publicado.'); },
     async plano(f) { const p = pessoa(f.elements.quem.value); await gravar(Object.assign({}, REGS.find(x => x.id === f.dataset.id), { plano: { quemId: p.id, quem: p.nome, prazo: f.elements.prazo.value, por: eu.nome, em: agora().toISOString() } })); fechar(); render(); toast('Agora aparece em Hoje para ' + p.nome.split(' ')[0] + '.'); },
@@ -730,7 +810,7 @@
   /* ---------- quem pode o quê ----------
      O funcionário só faz o que está nestas listas. Qualquer outra ação, inclusive uma criada depois, é só do gestor. */
   const DA_EQUIPE = {
-    A: ['conta-abrir', 'fechar', 'sair', 'tutorial', 'area', 'ver', 'li', 'sinal', 'rodada', 'fazer', 'nao-feito', 'lancar', 'sessao', 'encerrar', 'baixa', 'imp-etq', 'resolver'],
+    A: ['conta-abrir', 'fechar', 'sair', 'tutorial', 'area', 'ver', 'li', 'sinal', 'rodada', 'fazer', 'nao-feito', 'lancar', 'sessao', 'encerrar', 'baixa', 'imp-etq', 'resolver', 'etq-novo', 'etq-prod', 'etq-ins', 'etq-livre', 'qtd'],
     F: ['conta-entrar', 'fazer', 'naofeito', 'etiqueta', 'recebimento', 'amostra', 'nova-sessao', 'leitura', 'encerrar', 'resolver']
   };
   const SEM_LOGIN = { A: ['conta-abrir', 'fechar', 'entrar', 'esqueci'], F: ['conta-entrar', 'entrar', 'recuperar'] };
@@ -758,13 +838,19 @@
     if (f.dataset.f === 'entrar' && /^\d{4}$/.test(e.target.value)) return f.requestSubmit(); // 4 números: já entra
     if (f.dataset.f === 'etiqueta') { // já etiquetou isto antes: repete o tipo
       const a = e.target.name === 'nome' && REGS.filter(r => r.tipo === 'etiqueta' && !r.anulado && r.nome.toLowerCase() === e.target.value.trim().toLowerCase()).pop(); if (a) { f.elements.cat.value = a.cat; if (a.cat === 'aberto') { f.elements.fornecedor.value = a.fornecedor; f.elements.cons.value = a.cons; } }
-      return ajustaEtiqueta(!!a || e.target.name === 'cat');
+      const i = e.target.name === 'nome' && !a && !f.dataset.escolheu && insumoDe(e.target.value); if (i) f.elements.cat.value = i.cat;
+      if (e.target.name === 'cat') f.dataset.escolheu = '1';
+      return ajustaEtiqueta(!!a || !!i || e.target.name === 'cat');
     }
     if (!j) return; const v = lerTemp(f, 'temp'); let ok = true, m = '';
     if (f.dataset.f === 'fazer') { const t = tarefa(f.dataset.id); ok = v == null || R.dentro(v, t.min, t.max); m = v == null ? '' : R.explica(v, t.min, t.max); $('.so-nao', f).hidden = ok; }
     else if (f.dataset.f === 'recebimento') { const c = R.RECEBIMENTO[f.elements.cat.value]; ok = v == null || R.dentro(v, c.min, c.max); m = v == null ? 'Limite: ' + c.txt : ok ? 'Dentro do limite.' : 'Fora do limite: ' + c.txt + '.'; $('.so-nao', f).hidden = ok; }
     else if (v != null) { const h = R.horasMax(f.elements.faixa.value, v); ok = h > 0; m = h ? 'Nesta temperatura, pode ficar no máximo ' + h + (h === 1 ? ' hora.' : ' horas.') : 'Fora de todas as faixas do art. 60: descartar.'; }
     j.textContent = m; j.className = 'julga ' + (ok ? 'ok' : 'ruim'); $('.temp-in', f).classList.toggle('passou', !ok);
+  });
+  document.addEventListener('input', e => { if (e.target.id === 'busca-etq') { buscaEtq = e.target.value; filtraEtq(); } });
+  document.addEventListener('keydown', e => { // Enter na busca: abre o nome igual, o único que sobrou ou a etiqueta escrita
+    if (e.target.id !== 'busca-etq' || e.key !== 'Enter' || !buscaEtq.trim()) return; e.preventDefault(); const l = $$('#tela .etq-b[data-n]').filter(b => !b.hidden), x = l.find(b => semAcento(b.dataset.n.trim()) === semAcento(buscaEtq.trim())) || (l.length === 1 && l[0]) || $('.etq-livre'); if (x) x.click();
   });
   document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('.livres')) livresAberto = e.target.open; }, true);
   document.addEventListener('change', async e => {
@@ -775,6 +861,7 @@
       try { const lendo = lerFoto(el.files[0]); fotoPronta = lendo.catch(() => {}).then(() => new Promise(ok => setTimeout(ok))); const ft = await lendo; if (!el.isConnected) return; fotoAtual = ft; const im = new Image(); im.alt = 'Foto escolhida'; im.src = URL.createObjectURL(ft.blob); im.onload = () => URL.revokeObjectURL(im.src); pv.replaceChildren(im); $('span', el.parentElement).textContent = 'Tirar outra'; }
       catch (x) { fotoAtual = null; pv.textContent = 'Não consegui abrir esta foto. Tente outra.'; }
     }
+    if (el.id === 'papel-tela') { C.papelEtq = el.value; return salvarC().catch(falhou); }
     if (el.matches('[data-restaurar]') && el.files[0] && gestor()) restaurar(el.files[0]).catch(x => { console.error(x); toast('Este arquivo não é uma cópia válida. Nada foi mudado.'); });
     if (el.name === 'tipo' || el.name === 'rep' || (el.name === 'funcao' && el.form.dataset.f === 'tarefa')) ajustaTarefa();
     if (el.name === 'funcao' && el.form.dataset.f === 'pessoa') $$('[data-t]', el.form).forEach(c => { if (c.checked !== c.defaultChecked) return; c.checked = c.defaultChecked = R.ehDe(tarefa(c.dataset.t), { id: el.form.dataset.id, funcao: el.value }); }); // mudou a função: marca as tarefas dela
@@ -792,7 +879,7 @@
   }
   /* aparelho compartilhado: 10 minutos parado, sai sozinho */
   let ultimo = Date.now(); ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { ultimo = Date.now(); }, true));
-  setInterval(() => { if (C && !eu && !dlg.open) return render(); if (!eu) return; if (Date.now() - ultimo > 6e5) return A.sair(); if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && ['', '#hoje', '#painel'].includes(location.hash)) render(); }, 6e4);
+  setInterval(() => { if (C && !eu && !dlg.open) return render(); if (!eu) return; if (Date.now() - ultimo > (soEtq() ? 12e4 : 6e5)) return A.sair(); if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && ['', '#hoje', '#painel', '#etiquetas'].includes(location.hash)) render(); }, 6e4);
 
   /* o que a conta traz entra sem trocar os objetos de lugar: quem está no meio de uma ação continua com o certo na mão */
   function porNoLugar(o, n, fica) {
@@ -802,9 +889,11 @@
       o[k] = Array.isArray(v) && Array.isArray(l) && v.every(x => x && x.id) ? v.map(x => { const a = l.find(y => y && y.id === x.id); if (!a || a === x) return x; porNoLugar(a, x); return a; }) : v;
     });
   }
-  const LIVRES = ['', '#hoje', '#lancar', '#painel', '#mais', '#fiscal', '#agenda', '#tarefas', '#equipe', '#documentos'];
+  const LIVRES = ['', '#hoje', '#lancar', '#etiquetas', '#painel', '#mais', '#fiscal', '#agenda', '#tarefas', '#equipe', '#documentos'];
   const chegou = () => { if (!dlg.open && !TOUR.ativo() && !document.activeElement.matches('input,select,textarea') && (!eu || LIVRES.includes(location.hash))) render(); };
+  if (EXEMPLO) guardaInsumos(window.INSUMOS_EXEMPLO);
   if (!EXEMPLO) NUVEM.ligar({
+    trazerInsumos(l) { const antes = INSUMOS.length; guardaInsumos(l); if (C && eu && antes !== INSUMOS.length && (soEtq() || location.hash === '#etiquetas')) chegou(); },
     config: () => C, registros: () => REGS, estado: faixaConta,
     async trazerConfig(n, marcas, fica) {
       R.semHtml(n, '');
@@ -826,7 +915,7 @@
     faixaConta();
   }
   async function comecar(nova) {
-    eu = null; vinda = ''; await BANCO.abrir(NUVEM.banco()); C = R.semHtml(await BANCO.config() || null, ''); REGS = C ? R.semHtml(await BANCO.registros(), '') : [];
+    eu = null; vinda = ''; INSUMOS = []; await BANCO.abrir(NUVEM.banco()); C = R.semHtml(await BANCO.config() || null, ''); REGS = C ? R.semHtml(await BANCO.registros(), '') : [];
     if (conta()) { await NUVEM.aoAbrir(); if (!C) vinda = 'trazendo'; }
     render(); if (conta()) buscarDaConta(nova).catch(falhou);
   }
